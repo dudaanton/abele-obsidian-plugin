@@ -82,6 +82,25 @@ function mode(value: 'source' | 'preview') {
   `)
 }
 
+const PREVIEW_CHECKBOXES = `
+  const previewInput = label => {
+    const root = view.contentEl.querySelector('.markdown-preview-view');
+    const row = [...(root?.querySelectorAll('li.task-list-item') ?? [])]
+      .find(el => el.textContent.trim() === label);
+    return row?.querySelector(':scope > input.task-list-item-checkbox');
+  };
+  const rendered = (label, marker) => {
+    const input = previewInput(label);
+    const renderedMarker = input?.parentElement?.getAttribute('data-task');
+    return input?.isConnected && (renderedMarker === '' ? ' ' : renderedMarker) === marker &&
+      view.previewMode.renderer.getSectionInfo(input)?.text.includes('[' + marker + '] ' + label);
+  };
+  const waitRendered = async (label, marker) => {
+    if (!await until(() => rendered(label, marker)))
+      throw new Error('Reading view did not render [' + marker + '] ' + label);
+  };
+`
+
 for (const surface of ['source', 'preview'] as const) {
   describe(`inline checkboxes in ${surface}`, () => {
     it('draws six distinct alternate icons, not six completed checkmarks', () => {
@@ -101,7 +120,19 @@ for (const surface of ['source', 'preview'] as const) {
       )
       expect(labels).toEqual(STATE_TITLES)
       const written = asyncEval<string>(
-        `const items = () => window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item')); const important = await (${waitForBrowser})(() => items().find(el => el.textContent.includes('Important')), 'Important action did not appear', () => JSON.stringify(items().map(el => el.textContent))); important.click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
+        `const view = app.workspace.getMostRecentLeaf().view;
+        ${PREVIEW_CHECKBOXES}
+        const items = () => window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item'));
+        const important = await (${waitForBrowser})(() => items().find(el => el.textContent.includes('Important')), 'Important action did not appear', () => JSON.stringify(items().map(el => el.textContent)));
+        important.click();
+        const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)});
+        const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null });
+        if (${surface === 'preview'}) await waitRendered('In progress', '!');
+        await app.vault.modify(f, ${JSON.stringify(BODY)});
+        if (${surface === 'preview'}) await waitRendered('In progress', '/');
+        else if (!await until(() => view.editor.getValue() === ${JSON.stringify(BODY)}))
+          throw new Error('Source checkbox fixture did not restore');
+        return text;`
       )
       expect(written).toBe(BODY.replace('- [/] In progress', '- [!] In progress'))
     })
@@ -117,16 +148,12 @@ it('edits nested and quoted reading-view items at their actual source lines', ()
   mode('preview')
   const result = asyncEval<string>(`
     const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)});
+    const view = app.workspace.getMostRecentLeaf().view;
+    ${PREVIEW_CHECKBOXES}
     const names = ['Nested item', 'Quoted item'];
-    const findInput = (text) => {
-      const root = app.workspace.getMostRecentLeaf().view.contentEl.querySelector('.markdown-preview-view');
-      const li = Array.from(root?.querySelectorAll('li.task-list-item') ?? []).find(el => el.textContent.trim() === text);
-      const input = li?.querySelector(':scope > input');
-      return input?.isConnected ? input : null;
-    };
-    if (!await until(() => names.every(text => findInput(text)))) throw new Error('New nested and quoted rows did not render');
+    if (!await until(() => names.every(text => previewInput(text)))) throw new Error('New nested and quoted rows did not render');
     for (const text of names) {
-      const input = await until(() => findInput(text));
+      const input = await until(() => previewInput(text));
       if (!input) throw new Error('Connected checkbox missing for ' + text);
       const section = app.workspace.getMostRecentLeaf().view.previewMode.renderer.getSectionInfo(input);
       const mapping = JSON.stringify({row:text, dataLine:input.dataset.line, lineStart:section?.lineStart, lineEnd:section?.lineEnd});
@@ -138,10 +165,13 @@ it('edits nested and quoted reading-view items at their actual source lines', ()
       if (!item) throw new Error('Scheduled choice missing for ' + text);
       item.click();
       if (!await until(async () => (await app.vault.read(f)).includes('[<] ' + text))) throw new Error('wrong source line: ' + mapping + '; file=' + await app.vault.read(f));
-      if (!await until(() => findInput(text)?.parentElement.dataset.task === '<')) throw new Error('Updated row did not render for ' + text);
+      await waitRendered(text, '<');
     }
     const text = await app.vault.read(f);
     await app.vault.modify(f, ${JSON.stringify(BODY)});
+    await waitRendered('In progress', '/');
+    if (!await until(() => names.every(name => !previewInput(name))))
+      throw new Error('Nested and quoted fixture rows did not clear');
     return text;
   `)
   expect(result).toBe(
@@ -175,10 +205,20 @@ it('keeps a normal reading-view click native', () => {
   mode('preview')
   const text = asyncEval<string>(`
     const view = app.workspace.getMostRecentLeaf().view;
-    view.contentEl.querySelector('.markdown-preview-view li[data-task="/"] input').click();
+    ${PREVIEW_CHECKBOXES}
+    previewInput('In progress').click();
     const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)});
     const text = await until(async () => { const value = await app.vault.read(f); return value !== ${JSON.stringify(BODY)} && value; });
+    if (text && !await until(() => rendered('In progress', ' '), 3000)) {
+      // The native click can update the row in place without replacing its cached section.
+      // Change that same list section before restoring the original source.
+      const witness = 'Sample render witness';
+      await app.vault.modify(f, text.replace('- [ ] In progress', '- [ ] In progress\\n- [ ] ' + witness));
+      if (!await until(() => rendered('In progress', ' ') && previewInput(witness)?.isConnected))
+        throw new Error('Native checkbox change did not render in the updated list section');
+    }
     await app.vault.modify(f, ${JSON.stringify(BODY)});
+    await waitRendered('In progress', '/');
     return text;
   `)
   expect(text).toBe(BODY.replace('- [/] In progress', '- [ ] In progress'))
