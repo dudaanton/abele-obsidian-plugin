@@ -10,6 +10,7 @@ export const es = {
   'settings.voice.afterFinish': 'El texto aparecerá al terminar la grabación.',
   'settings.voice.useUnfinished': 'Usar el texto incompleto',
   'settings.voice.emptyLocal': 'No se reconoció ninguna palabra.',
+  'settings.voice.damagedDownload': 'La descarga está dañada. Inténtalo de nuevo.',
   'settings.voice.transcript': 'Texto del dictado',
   'settings.voice.local': 'En este dispositivo',
   'settings.voice.localModel': 'Modelo de reconocimiento de voz',

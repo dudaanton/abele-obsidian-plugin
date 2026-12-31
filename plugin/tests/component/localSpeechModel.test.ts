@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
 import { stopModelDownloads } from '@/audio/local/modelDownloads'
+import { DamagedSpeechDownload } from '@/audio/local/models'
 
 const runtime = vi.hoisted(() => ({ has: vi.fn(), remove: vi.fn(), download: vi.fn() }))
 vi.mock('@/audio/local/runtime', () => ({
@@ -14,6 +15,25 @@ afterEach(async () => {
   stopModelDownloads()
   await flushPromises()
 })
+
+it.each(['Unexpected model size', 'Model SHA-256 mismatch'])(
+  'explains a damaged download and clears the error when the model appears (%s)',
+  async (reason) => {
+    runtime.has.mockResolvedValue(false)
+    runtime.download.mockRejectedValueOnce(new DamagedSpeechDownload(reason))
+    const wrapper = mount(LocalSpeechModel, { props: { language: 'ja' } })
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The download was damaged. Try again.')
+    runtime.has.mockResolvedValue(true)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Ready')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+  }
+)
 
 it('refreshes readiness when its window regains focus', async () => {
   runtime.has.mockResolvedValue(false)

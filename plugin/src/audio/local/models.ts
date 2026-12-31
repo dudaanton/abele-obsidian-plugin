@@ -324,6 +324,8 @@ export const speechModelId = (language: string) =>
     .map((file) => file.hash)
     .join(':')
 
+export class DamagedSpeechDownload extends Error {}
+
 export async function downloadSpeechFile(
   file: SpeechFile,
   signal: AbortSignal,
@@ -347,7 +349,8 @@ export async function downloadSpeechFile(
       signal.throwIfAborted()
       const { done, value } = await reader.read()
       if (done) break
-      if (value.length > bytes.length - offset) throw new Error('Unexpected model size')
+      if (value.length > bytes.length - offset)
+        throw new DamagedSpeechDownload('Unexpected model size')
       bytes.set(value, offset)
       offset += value.length
       onBytes(value.length)
@@ -366,8 +369,9 @@ export async function verifySpeechFile(
   bytes: ArrayBuffer,
   size = bytes.byteLength
 ) {
-  if (size !== file.size || bytes.byteLength !== file.size) throw new Error('Unexpected model size')
+  if (size !== file.size || bytes.byteLength !== file.size)
+    throw new DamagedSpeechDownload('Unexpected model size')
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  if (hash !== file.hash) throw new Error('Model SHA-256 mismatch')
+  if (hash !== file.hash) throw new DamagedSpeechDownload('Model SHA-256 mismatch')
 }

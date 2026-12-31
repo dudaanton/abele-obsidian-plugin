@@ -23,7 +23,7 @@
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { t } from '@/i18n'
 import { providerErrorWords } from '@/i18n/providerWords'
-import { MODEL_HOST, speechFiles } from '@/audio/local/models'
+import { DamagedSpeechDownload, MODEL_HOST, speechFiles } from '@/audio/local/models'
 import { modelDownloads, MODEL_DOWNLOAD_CHANNEL } from '@/audio/local/modelDownloads'
 import { supportsLocalSpeech } from '@/audio/local/runtime'
 import Button from './obsidian/Button.vue'
@@ -39,7 +39,13 @@ const downloads = shallowRef<ReturnType<typeof modelDownloads>>()
 const status = computed(() => downloads.value?.model(props.language))
 const active = computed(() => downloads.value?.state.active)
 const ready = computed(() => status.value?.ready)
-const failure = computed(() => (props.progressOnly ? '' : providerErrorWords(status.value?.error)))
+const failure = computed(() => {
+  if (props.progressOnly || ready.value || active.value) return ''
+  const error = status.value?.error
+  return error instanceof DamagedSpeechDownload
+    ? t('settings.voice.damagedDownload')
+    : providerErrorWords(error)
+})
 const size = computed(() =>
   (speechFiles(props.language).reduce((sum, file) => sum + file.size, 0) / 1e6).toFixed(1)
 )

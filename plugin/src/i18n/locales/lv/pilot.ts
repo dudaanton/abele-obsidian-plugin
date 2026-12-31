@@ -10,6 +10,7 @@ export const lv = {
   'settings.voice.afterFinish': 'Teksts parādīsies pēc ieraksta beigām.',
   'settings.voice.useUnfinished': 'Izmantot nepabeigto tekstu',
   'settings.voice.emptyLocal': 'Runa netika atpazīta.',
+  'settings.voice.damagedDownload': 'Lejupielāde ir bojāta. Mēģiniet vēlreiz.',
   'settings.voice.transcript': 'Diktāta teksts',
   'settings.voice.local': 'Šajā ierīcē',
   'settings.voice.localModel': 'Runas atpazīšanas modelis',

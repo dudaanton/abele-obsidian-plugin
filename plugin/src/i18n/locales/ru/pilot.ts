@@ -10,6 +10,7 @@ export const ru = {
   'settings.voice.afterFinish': 'Текст появится после завершения записи.',
   'settings.voice.useUnfinished': 'Использовать незавершённый текст',
   'settings.voice.emptyLocal': 'Речь не распознана.',
+  'settings.voice.damagedDownload': 'Загруженные данные повреждены. Попробуйте ещё раз.',
   'settings.voice.transcript': 'Текст диктовки',
   'settings.voice.local': 'На этом устройстве',
   'settings.voice.localModel': 'Модель распознавания речи',

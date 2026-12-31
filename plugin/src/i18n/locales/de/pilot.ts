@@ -10,6 +10,7 @@ export const de = {
   'settings.voice.afterFinish': 'Der Text erscheint nach Ende der Aufnahme.',
   'settings.voice.useUnfinished': 'Unfertigen Text verwenden',
   'settings.voice.emptyLocal': 'Es wurde keine Sprache erkannt.',
+  'settings.voice.damagedDownload': 'Der Download ist beschädigt. Versuchen Sie es erneut.',
   'settings.voice.transcript': 'Diktattext',
   'settings.voice.local': 'Auf diesem Gerät',
   'settings.voice.localModel': 'Spracherkennungsmodell',

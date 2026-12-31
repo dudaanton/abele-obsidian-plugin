@@ -9,6 +9,7 @@ export const en = {
   'settings.voice.afterFinish': 'Text will appear after you finish.',
   'settings.voice.useUnfinished': 'Use unfinished text',
   'settings.voice.emptyLocal': 'No speech was recognized.',
+  'settings.voice.damagedDownload': 'The download was damaged. Try again.',
   'settings.voice.transcript': 'Dictation transcript',
   'settings.voice.local': 'On this device',
   'settings.voice.localModel': 'Speech recognition model',

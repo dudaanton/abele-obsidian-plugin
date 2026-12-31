@@ -80,7 +80,11 @@
       </div>
     </template>
 
-    <VoiceTranscript v-if="preview.text.value" v-bind="preview.text.value" />
+    <VoiceTranscript
+      v-if="preview.text.value"
+      v-bind="preview.text.value"
+      :final="read?.blob === recorder.recording.value && !unfinished"
+    />
     <small v-if="unfinished || preview.degraded.value" class="abele-voice__hint">
       {{ t(unfinished ? 'settings.voice.unfinished' : 'settings.voice.afterFinish') }}
     </small>
@@ -288,9 +292,6 @@ const togglePlay = () => {
   playing.value = true
 }
 
-/**
- * Keep successful recognition with its recording so later actions reuse it.
- */
 let read: { blob: Blob; text: string } | null = null
 const previewWords = () => {
   const text = preview.text.value

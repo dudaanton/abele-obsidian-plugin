@@ -36,7 +36,10 @@ function createWindowDownloads() {
     const revision = status.revision
     try {
       const ready = await speechStore(language).has()
-      if (status.revision === revision) status.ready = ready
+      if (status.revision === revision) {
+        status.ready = ready
+        if (ready) status.error = undefined
+      }
     } catch (error) {
       if (status.revision === revision) status.error = error
     } finally {
@@ -64,6 +67,7 @@ function createWindowDownloads() {
       if (!controller.signal.aborted) {
         status.revision++
         status.ready = true
+        status.error = undefined
         notifyWindows()
       }
     } catch (error) {

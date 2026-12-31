@@ -216,6 +216,24 @@ body.is-mobile .abele-chat-input__textarea {
   margin: var(--size-2-2) var(--size-4-2);
 }
 
+body.is-phone .abele-chat-input__voice {
+  // Leave room for the editor and toolbar when the keyboard reduces the chat viewport.
+  --abele-voice-transcript-limit: max(0px, calc(100dvh - var(--keyboard-height, 0px) - 13rem));
+  max-block-size: max(4.5em, calc(100dvh - var(--keyboard-height, 0px) - 9rem));
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+body.is-phone .abele-chat-input__box:has(> .abele-chat-input__voice) {
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100dvh - var(--keyboard-height, 0px) - 3rem);
+
+  > :not(.abele-chat-input__voice) {
+    flex-shrink: 0;
+  }
+}
+
 .abele-chat-input__mic_open {
   color: var(--interactive-accent);
 }

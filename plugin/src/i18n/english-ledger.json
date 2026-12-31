@@ -29780,5 +29780,15 @@
       "es",
       "lv"
     ]
+  },
+  "settings.voice.damagedDownload": {
+    "englishHash": "4cf01ec566ecaf290c124ec65978fe675e040f4161c10b6cb33f293dd7e6f321",
+    "context": "Corrupt on-device speech model download",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
   }
 }
