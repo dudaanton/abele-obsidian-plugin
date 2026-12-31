@@ -6,6 +6,9 @@ import { shotDir } from './shots'
 import { onPhone } from './target'
 
 const helpers = `
+  let page = window.__sampleShrink?.dialog?.modal?.ownerDocument ?? document;
+  const allSurfaces = selector => window.__e2eHost?.surfaces.querySelectorAll(selector)
+    ?? [...document.querySelectorAll(selector)];
   const until = async (probe, label) => {
     const end = Date.now() + 60000;
     while (Date.now() < end) {
@@ -15,16 +18,16 @@ const helpers = `
     }
     throw new Error('Timed out waiting for ' + label);
   };
-  const button = (text, root = document) =>
+  const button = (text, root = page) =>
     [...root.querySelectorAll('button, [role="button"]')].find(el => !el.disabled && el.textContent.trim() === text);
   const click = async (text, root) => (await until(() => button(text, root), text)).click();
   const input = (label, value) => {
-    const field = document.querySelector('input[aria-label="' + label + '"]');
+    const field = page.querySelector('input[aria-label="' + label + '"]');
     field.value = value;
     field.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const openDialog = async (command, selector) => {
-    const hosts = new Set(document.querySelectorAll('[data-abele-dialog-host]'));
+    const hosts = new Set(allSurfaces('[data-abele-dialog-host]'));
     const pages = () => window.__e2eHost?.surfaces.pages() ?? [document];
     const failed = doc => [...doc.querySelectorAll('.notice')].some(el => el.textContent.startsWith('Could not open dialog:'));
     const inspect = () => ({
@@ -44,29 +47,31 @@ const helpers = `
     try {
       content = await until(() => {
         dialogFailureSeen ||= pages().some(failed);
-        return document.querySelector(selector);
+        return allSurfaces(selector)[0];
       }, command + ' content');
     } catch (error) {
       throw new Error(String(error) + ' with dialog evidence: ' + JSON.stringify({ before, after: inspect(), dialogFailureSeen }));
     }
-    const host = [...document.querySelectorAll('[data-abele-dialog-host]')].find(el => !hosts.has(el));
+    page = content.ownerDocument;
+    const host = [...page.querySelectorAll('[data-abele-dialog-host]')].find(el => !hosts.has(el));
     window.__sampleShrink.dialog = { modal: content.closest('.modal'), host };
   };
   const close = async () => {
     const state = window.__sampleShrink;
     const dialog = state?.dialog;
-    const modal = dialog?.modal ?? document.querySelector('.abele-shrink-pictures, .abele-unused-media')?.closest('.modal');
+    const modal = dialog?.modal ?? page.querySelector('.abele-shrink-pictures, .abele-unused-media')?.closest('.modal');
     const control = modal?.querySelector('.modal-close-button, .modal-header-button');
     control?.click();
     // The animation can remove the close control before the Vue host releases the dialog key.
     await until(() => !modal?.isConnected && !dialog?.host?.isConnected, 'dialog release');
     if (state) state.dialog = undefined;
+    page = document;
   };
   const layout = (ok, message) => {
     if (!ok) window.__sampleShrink.layoutIssues.push(message);
   };
   const measureFilters = () => {
-    const filters = document.querySelector('.abele-shrink-filters');
+    const filters = page.querySelector('.abele-shrink-filters');
     const fields = [...(filters?.querySelectorAll('.abele-shrink-filters__field') ?? [])];
     const visible = el => {
       if (!el || el.getBoundingClientRect().width <= 0) return false;
@@ -112,7 +117,7 @@ const helpers = `
     }
     layout(document.body.classList.contains('is-mobile') || rows.some(row => row.count > 1),
       'Expected the desktop filters to share a row');
-    const summary = document.querySelector('.abele-shrink-pictures .abele-found-list__summary');
+    const summary = page.querySelector('.abele-shrink-pictures .abele-found-list__summary');
     const gap = summary && filters && summary.getBoundingClientRect().top - filters.getBoundingClientRect().bottom;
     layout(gap !== null && gap >= 0 && gap < 32, 'Filter-to-list gap must be under 32 px: ' + gap);
   };
@@ -129,7 +134,7 @@ const helpers = `
         await disk.rmdir(folder, true);
     }
   };
-  const folderSelect = () => document.querySelector('.abele-shrink-filters select.abele-obsidian-dropdown__base');
+  const folderSelect = () => page.querySelector('.abele-shrink-filters select.abele-obsidian-dropdown__base');
   const readyPicture = (path, size) => until(async () => {
     const file = app.vault.getFileByPath(path);
     const stat = await app.vault.adapter.stat(path);
@@ -145,7 +150,7 @@ const setup = `
   const root = 'sample-shrink-' + crypto.randomUUID();
   const state = window.__sampleShrink = { root, files: [], layoutIssues: [] };
   await app.vault.createFolder(root);
-  const canvas = document.createElement('canvas');
+  const canvas = page.createElement('canvas');
   canvas.width = 1000;
   canvas.height = 800;
   const ctx = canvas.getContext('2d');
@@ -221,7 +226,7 @@ const setup = `
   await readyPicture(state.picture.path, state.before);
   await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
   await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
-  await until(() => document.querySelector('.abele-shrink-pictures .abele-found-list__summary'), 'indexed picture list');
+  await until(() => page.querySelector('.abele-shrink-pictures .abele-found-list__summary'), 'indexed picture list');
 `
 
 async function step(body: string) {
@@ -239,7 +244,7 @@ export async function verifyShrinkPictures() {
     await step(setup)
     shot('01-list')
     await step(`
-      const heading = document.querySelector('.abele-shrink-filters [aria-expanded]');
+      const heading = page.querySelector('.abele-shrink-filters [aria-expanded]');
       if (heading.getAttribute('aria-expanded') === 'false') {
         layout(heading.textContent.includes('From 1 MB') && heading.textContent.includes('All types'),
           'Collapsed filters do not show their settings');
@@ -253,11 +258,11 @@ export async function verifyShrinkPictures() {
       if (window.__sampleShrink.jpegSource.byteLength < 1024 * 1024)
         input('Minimum size (MB)', '0');
       await until(() => {
-        const names = [...document.querySelectorAll('.abele-shrink-pictures__name')];
+        const names = [...page.querySelectorAll('.abele-shrink-pictures__name')];
         return names.length === 2 && names.every(name => name.title.startsWith(window.__sampleShrink.root + '/'));
       }, 'two fixture pictures after filtering');
       await until(() => {
-        const name = [...document.querySelectorAll('.abele-shrink-pictures__name')]
+        const name = [...page.querySelectorAll('.abele-shrink-pictures__name')]
           .find(item => item.title === window.__sampleShrink.picture.path);
         const preview = name?.closest('.abele-shrink-pictures__row')?.querySelector('.abele-file-thumb img');
         return preview?.complete && preview.naturalWidth > 0;
@@ -269,13 +274,13 @@ export async function verifyShrinkPictures() {
       }
     `)
     shot('02-filters')
-    await step("document.querySelector('.abele-shrink-filters [aria-expanded=true]').click()")
+    await step("page.querySelector('.abele-shrink-filters [aria-expanded=true]').click()")
     shot('03-long-name')
     await step(`
-      document.querySelector('.abele-shrink-filters [aria-expanded=false]').click();
-      await until(() => document.querySelector('input[aria-label="Minimum size (MB)"]'), 'filter fields');
+      page.querySelector('.abele-shrink-filters [aria-expanded=false]').click();
+      await until(() => page.querySelector('input[aria-label="Minimum size (MB)"]'), 'filter fields');
       input('Minimum size (MB)', '500');
-      await until(() => document.querySelector('.abele-shrink-pictures').textContent.includes('minimum size hides'), 'size-filter empty state');
+      await until(() => page.querySelector('.abele-shrink-pictures').textContent.includes('minimum size hides'), 'size-filter empty state');
     `)
     shot('04-empty')
     await step(`
@@ -287,21 +292,21 @@ export async function verifyShrinkPictures() {
     shot('04-selection')
     await step(`
       const state = window.__sampleShrink;
-      const row = [...document.querySelectorAll('.abele-shrink-pictures__row')].find(item =>
+      const row = [...page.querySelectorAll('.abele-shrink-pictures__row')].find(item =>
         item.querySelector('.abele-shrink-pictures__name')?.title === state.picture.path);
       state.selectedRow = row;
       await until(() => row?.querySelector('.abele-media-thumb-button button'), 'open picture button');
       row.querySelector('.abele-media-thumb-button button').click();
       await until(() => {
-        const image = document.querySelector('.abele-gallery-viewer__image');
+        const image = allSurfaces('.abele-gallery-viewer__image')[0];
         return image?.complete && image.naturalWidth > 320;
       }, 'full picture over the shrinking dialog');
     `)
     shot('04-viewer')
     await step(`
-      const frame = document.querySelector('.abele-gallery-viewer');
+      const frame = allSurfaces('.abele-gallery-viewer')[0];
       frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await until(() => !document.querySelector('.abele-gallery-viewer'), 'closed picture viewer');
+      await until(() => !allSurfaces('.abele-gallery-viewer').length, 'closed picture viewer');
       const row = window.__sampleShrink.selectedRow;
       if (!row.isConnected || !row.querySelector('input[type="checkbox"]').checked ||
           folderSelect()?.value !== window.__sampleShrink.root || !button('Review selection (2)'))
@@ -309,7 +314,7 @@ export async function verifyShrinkPictures() {
     `)
     await step(`
       await click('Review selection (2)');
-      await until(() => document.querySelector('[aria-label="Keep originals"][aria-checked="true"]'), 'confirmation');
+      await until(() => page.querySelector('[aria-label="Keep originals"][aria-checked="true"]'), 'confirmation');
       input('Shrink to longest side (px)', '320');
       const start = await until(() => button('Shrink pictures'), 'start action enabled');
       layout(start.matches('.mod-cta:not(.mod-warning)'), 'Keeping originals should use the accent action');
@@ -330,7 +335,7 @@ export async function verifyShrinkPictures() {
       await click('Shrink pictures');
       state.started = true;
       await until(() => {
-        const dialog = document.querySelector('.abele-shrink-pictures');
+        const dialog = page.querySelector('.abele-shrink-pictures');
         if (dialog?.querySelector(':scope > [role="status"], :scope > [role="alert"]'))
           throw new Error('Batch finished before the first write: ' + dialog.textContent.trim());
         return state.waiting;
@@ -341,7 +346,7 @@ export async function verifyShrinkPictures() {
       const state = window.__sampleShrink;
       await close();
       if (!document.body.classList.contains('is-mobile')) {
-        await until(() => [...document.querySelectorAll('.abele-picture-run-status')]
+        await until(() => [...page.querySelectorAll('.abele-picture-run-status')]
           .find(item => item.offsetWidth && item.textContent.startsWith('Pictures ')), 'running status item');
       }
       const leaf = app.workspace.getLeaf(false);
@@ -354,21 +359,21 @@ export async function verifyShrinkPictures() {
     await step(`
       const state = window.__sampleShrink;
       await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
-      await until(() => button('Stop') && document.querySelector('.abele-shrink-pictures')
+      await until(() => button('Stop') && page.querySelector('.abele-shrink-pictures')
         ?.textContent.includes('Shrinking will continue in the background.'), 'reopened progress');
       await close();
       state.restore();
-      const notices = () => [...document.querySelectorAll('.notice')]
+      const notices = () => allSurfaces('.notice')
         .filter(notice => notice.textContent.includes('Pictures shrunk: 2'));
       await until(() => notices().length, 'background completion notice');
       if (notices().length !== 1) throw new Error('Expected one background completion notice');
       await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
-      await until(() => document.querySelector('.abele-shrink-pictures > [role="status"]'), 'result');
+      await until(() => page.querySelector('.abele-shrink-pictures > [role="status"]'), 'result');
     `)
     shot('07-result')
     await step(`
       const state = window.__sampleShrink;
-      const text = document.querySelector('.abele-shrink-pictures > [role="status"]').textContent;
+      const text = page.querySelector('.abele-shrink-pictures > [role="status"]').textContent;
       const bytes = await app.vault.readBinary(state.picture);
       state.writtenPicture = bytes;
       if (!text.includes('Pictures shrunk: 2') || bytes.byteLength > state.before * 0.9 ||
@@ -378,7 +383,7 @@ export async function verifyShrinkPictures() {
         const image = new Image();
         image.src = url;
         await image.decode();
-        const canvas = document.createElement('canvas');
+        const canvas = page.createElement('canvas');
         canvas.width = image.naturalWidth;
         canvas.height = image.naturalHeight;
         const ctx = canvas.getContext('2d');
@@ -405,13 +410,13 @@ export async function verifyShrinkPictures() {
       }
     `)
     await step(`
-      await until(() => document.querySelector('.abele-shrink-originals')?.textContent.includes('Originals: 2 ·'),
+      await until(() => page.querySelector('.abele-shrink-originals')?.textContent.includes('Originals: 2 ·'),
         'two kept originals');
     `)
     shot('07-kept-originals')
     await step(`
       const state = window.__sampleShrink;
-      const originals = document.querySelector('.abele-shrink-originals');
+      const originals = page.querySelector('.abele-shrink-originals');
       await app.vault.modifyBinary(state.picture, Uint8Array.of(12, 34, 56).buffer);
       await click('Put back', originals);
       await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'restore confirmation');
@@ -419,7 +424,7 @@ export async function verifyShrinkPictures() {
     shot('08-put-back-confirm')
     await step(`
       const state = window.__sampleShrink;
-      const originals = document.querySelector('.abele-shrink-originals');
+      const originals = page.querySelector('.abele-shrink-originals');
       await click('Put back', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'restore confirmation'));
       await until(() => originals.textContent.includes('Originals restored: 1') &&
         originals.textContent.includes('Originals: 1 ·'), 'restore result');
@@ -430,24 +435,24 @@ export async function verifyShrinkPictures() {
     `)
     shot('09-put-back-result')
     await step(`
-      const originals = document.querySelector('.abele-shrink-originals');
+      const originals = page.querySelector('.abele-shrink-originals');
       await click('Delete originals', originals);
       await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation');
     `)
     shot('10-delete-originals-confirm')
     await step(`
-      const originals = document.querySelector('.abele-shrink-originals');
+      const originals = page.querySelector('.abele-shrink-originals');
       await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
       await until(() => originals.textContent.includes('1 original stays because its picture has changed or is missing.'), 'edited picture kept');
     `)
     shot('11-delete-protected')
     await step(`
       const state = window.__sampleShrink;
-      const originals = document.querySelector('.abele-shrink-originals');
+      const originals = page.querySelector('.abele-shrink-originals');
       await app.vault.modifyBinary(state.picture, state.writtenPicture);
       await click('Delete originals', originals);
       await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
-      await until(() => !document.querySelector('.abele-shrink-originals > .abele-entry-row'), 'deleted originals');
+      await until(() => !page.querySelector('.abele-shrink-originals > .abele-entry-row'), 'deleted originals');
     `)
     shot('11-delete-originals-result')
     await step(`
@@ -456,18 +461,18 @@ export async function verifyShrinkPictures() {
       await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
       await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
       await click("Back to pictures");
-      const heading = await until(() => document.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
+      const heading = await until(() => page.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
       if (heading.getAttribute('aria-expanded') === 'false') heading.click();
       const folder = await until(folderSelect, 'folder filter');
       folder.value = state.root;
       folder.dispatchEvent(new Event('change', { bubbles: true }));
       input('Minimum size (MB)', '0');
-      const box = await until(() => [...document.querySelectorAll('.abele-shrink-pictures__row input')].find(
+      const box = await until(() => [...page.querySelectorAll('.abele-shrink-pictures__row input')].find(
         el => el.getAttribute('aria-label').includes('sample-rotated.jpg')), 'JPEG checkbox');
       box.click();
       await click('Review selection (1)');
-      await until(() => document.querySelector('[aria-label="Keep originals"]'), 'retention switch');
-      document.querySelector('[aria-label="Keep originals"]').click();
+      await until(() => page.querySelector('[aria-label="Keep originals"]'), 'retention switch');
+      page.querySelector('[aria-label="Keep originals"]').click();
       input('Shrink to longest side (px)', '320');
       const start = await until(() => button('Shrink pictures'), 'start action enabled without retention');
       layout(start.matches('.mod-warning:not(.mod-cta)'), 'Discarding originals should use the warning action');
@@ -477,13 +482,13 @@ export async function verifyShrinkPictures() {
         return modify.call(this, file, file.path === state.jpeg.path ? Uint8Array.of(1, 2).buffer : bytes);
       };
       await click('Shrink pictures');
-      await until(() => document.querySelector('.abele-shrink-pictures > [role="alert"]')?.textContent.includes('Original copy:'), 'write mismatch result');
+      await until(() => page.querySelector('.abele-shrink-pictures > [role="alert"]')?.textContent.includes('Original copy:'), 'write mismatch result');
       state.restore();
     `)
     shot('12-write-verification-failure')
     await step(`
       const state = window.__sampleShrink;
-      const originals = await until(() => document.querySelector('.abele-shrink-originals'), 'failure copy');
+      const originals = await until(() => page.querySelector('.abele-shrink-originals'), 'failure copy');
       await until(() => originals.textContent.includes('Originals: 1 ·'), 'retained failure copy');
       await click('Delete originals', originals);
       await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
@@ -504,7 +509,7 @@ export async function verifyShrinkPictures() {
     shot('13-missing-picture-restored')
     await step(`
       await click('Back to pictures');
-      await until(() => document.querySelector('.abele-shrink-pictures .abele-found-list__summary')
+      await until(() => page.querySelector('.abele-shrink-pictures .abele-found-list__summary')
         ?.textContent.includes('Selected 0 of 2'), 'unselected picture list after returning from the result');
     `)
     shot('13a-back-to-pictures')
@@ -512,7 +517,7 @@ export async function verifyShrinkPictures() {
     await step(`
       await close();
       await openDialog('abele:unused-media', '.abele-unused-media');
-      const notice = await until(() => document.querySelector('.abele-unused-media__partial'), 'partial scan');
+      const notice = await until(() => page.querySelector('.abele-unused-media__partial'), 'partial scan');
       (await until(() => notice.querySelector('[aria-expanded="false"]'), 'closed scan details')).click();
       const file = await until(() => button('sample-malformed.md', notice), 'opened scan details');
       if (!file) throw new Error('Malformed note was missing from details');
@@ -522,7 +527,7 @@ export async function verifyShrinkPictures() {
     `)
     shot('14-unused-media-details')
     await step(`
-      const notice = document.querySelector('.abele-unused-media__partial');
+      const notice = page.querySelector('.abele-unused-media__partial');
       await click('sample-malformed.md', notice);
       await until(() => app.workspace.getActiveFile()?.path === window.__sampleShrink.note.path, 'opened source note');
       const { layoutIssues } = window.__sampleShrink;
@@ -535,16 +540,16 @@ export async function verifyShrinkPictures() {
     await step(`
         const state = window.__sampleShrink;
         if (state) {
-          document.querySelector('.abele-gallery-viewer')?.closest('.modal')
+          allSurfaces('.abele-gallery-viewer')[0]?.closest('.modal')
             ?.querySelector('.modal-close-button, .modal-header-button')?.click();
           state.restore?.();
-          if (state.started && !document.querySelector('.abele-shrink-pictures')) {
+          if (state.started && !page.querySelector('.abele-shrink-pictures')) {
             await close();
             await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
           }
-          const stop = button('Stop', document.querySelector('.abele-shrink-pictures')?.closest('.modal') ?? document);
+          const stop = button('Stop', page.querySelector('.abele-shrink-pictures')?.closest('.modal') ?? page);
           stop?.click();
-          await until(() => !document.querySelector('.abele-shrink-pictures [aria-busy="true"]'), 'batch to settle');
+          await until(() => !page.querySelector('.abele-shrink-pictures [aria-busy="true"]'), 'batch to settle');
           await close();
           for (const file of state.files) {
             const present = app.vault.getFileByPath(file.path);

@@ -105,3 +105,48 @@ it('waits for the dialog host to release after the close control disappears', as
     vi.useRealTimers()
   }
 })
+
+it('follows command content and its host into the owning phone document', async () => {
+  const drawer = document.implementation.createHTMLDocument()
+  const main = document.implementation.createHTMLDocument()
+  const browser = {
+    __sampleShrink: {},
+    __e2eHost: {
+      surfaces: {
+        pages: () => [drawer, main],
+        querySelectorAll: (selector: string) =>
+          [drawer, main].flatMap((doc) => [...doc.querySelectorAll(selector)]),
+      },
+    },
+  }
+  const app = {
+    vault: { getFiles: () => [] },
+    workspace: {},
+    commands: {
+      executeCommandById: () => {
+        const host = drawer.createElement('div')
+        host.dataset.abeleDialogHost = ''
+        const modal = drawer.createElement('div')
+        modal.className = 'modal'
+        modal.appendChild(drawer.createElement('div')).className = 'sample-content'
+        drawer.body.append(host, modal)
+        return true
+      },
+    },
+  }
+  const open = new Function(
+    'window',
+    'document',
+    'app',
+    'Date',
+    helpers + "\nreturn openDialog('sample:open', '.sample-content')"
+  )
+  let clock = 0
+  await open(browser, main, app, { now: () => (clock++ < 2 ? 0 : 60001) })
+  expect(browser.__sampleShrink).toMatchObject({
+    dialog: {
+      modal: drawer.querySelector('.modal'),
+      host: drawer.querySelector('[data-abele-dialog-host]'),
+    },
+  })
+})
