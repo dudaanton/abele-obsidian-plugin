@@ -52,8 +52,10 @@ export async function openViewActionMenu(
   d: Pick<CanvasChromeDriver, 'until' | 'run' | 'press' | 'phone'>,
   action: string,
   control: string,
-  title: string
+  title: string,
+  ownerReady?: string
 ): Promise<() => Promise<void>> {
+  if (d.phone && ownerReady) await d.until(ownerReady)
   const native = await pressViewAction(d.run, () => d.press(control), action)
   if (!native) {
     await d.until(menuItem(title))

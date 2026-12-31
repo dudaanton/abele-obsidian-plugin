@@ -63,7 +63,8 @@ const openMenu = (title: string) =>
     { run, press, until, phone: onPhone() },
     'Export diagram picture',
     `view().containerEl.querySelector('[aria-label="Export diagram picture"]')`,
-    title
+    title,
+    '!!view()?.containerEl.isConnected && view() === app.workspace.activeLeaf?.view'
   )
 const chooseExport = async (format: string) => {
   await (

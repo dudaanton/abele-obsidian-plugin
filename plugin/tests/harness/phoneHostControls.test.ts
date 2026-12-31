@@ -202,3 +202,33 @@ it('confirms a visible header action when its first source reply uses the lookup
   await result
   expect(driver.mock.calls.filter(([args]) => args[0] === 'call')).toHaveLength(1)
 })
+
+it('waits for the requested view to own the native header before reading its actions', async () => {
+  vi.useFakeTimers()
+  let ready = false
+  const until = vi.fn(async () => {
+    ready = true
+  })
+  let opened = false
+  const action = 'Export diagram picture'
+  driver.mockImplementation(async ([command]) => {
+    if (command === 'source') {
+      expect(ready).toBe(true)
+      return nativeExport(40).replace('Export', opened ? 'Export PDF' : action)
+    }
+    opened = true
+    return 'ok'
+  })
+  const run = vi.fn().mockReturnValue(true)
+  const opening = openViewActionMenu(
+    { run, press: vi.fn(), until, phone: true },
+    action,
+    'button',
+    'Export PDF',
+    'view()?.leaf === app.workspace.activeLeaf'
+  )
+  const result = expect(opening).resolves.toBeTypeOf('function')
+  await vi.runAllTimersAsync()
+  await result
+  expect(until).toHaveBeenCalledWith('view()?.leaf === app.workspace.activeLeaf')
+})

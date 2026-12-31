@@ -258,7 +258,8 @@ describe.skipIf(!available)('canvas pen with real mouse and finger input', () =>
         { run, press, until, phone: onPhone() },
         'Export diagram picture',
         `view().containerEl.querySelector('[aria-label="Export diagram picture"]')`,
-        'Export whole canvas as PNG'
+        'Export whole canvas as PNG',
+        '!!view()?.containerEl.isConnected && view() === app.workspace.activeLeaf?.view'
       )
     )()
     await until('view().lastExport?.extension==="png"&&!view().exportController')
