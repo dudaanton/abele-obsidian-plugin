@@ -6,6 +6,7 @@ export const lv = {
   'settings.keyAddress.allowTooltip': 'Ļaut {name} sūtīt atslēgu uz {origin}',
   'settings.keyAddress.services': 'Pakalpojumu adreses',
   'settings.keyAddress.allowedBySettings': '{origin} — atļauta iestatījumos',
+  'settings.voice.transcript': 'Diktāta teksts',
   'settings.voice.local': 'Šajā ierīcē',
   'settings.voice.localModel': 'Runas atpazīšanas modelis',
   'settings.voice.localDelete': 'Dzēst modeli',

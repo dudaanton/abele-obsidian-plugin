@@ -2,6 +2,7 @@ import SpeechWorker from './worker?worker&inline'
 import readWasm from './tinyasr.wasm?packed'
 import { downloadSpeechFile, speechFiles, speechModelId } from './models'
 import { indexedSpeechStore } from './store'
+import { applySpeechEvents, LiveSpeechQueue, type SpeechEvent, type SpeechText } from './liveState'
 
 export const supportsLocalSpeech = () =>
   typeof WebAssembly !== 'undefined' &&
@@ -70,8 +71,60 @@ function releaseWorker() {
 }
 
 export function stopLocalSpeech() {
+  for (const close of liveSessions) close()
   active?.abort()
   releaseWorker()
+}
+
+const liveSessions = new Set<() => void>()
+
+export function openLiveSpeech(
+  language: string,
+  update: (text: SpeechText) => void,
+  ended: () => void
+) {
+  if (!supportsLocalSpeech() || liveSessions.size || active) return
+  releaseWorker()
+  let session: Worker | undefined
+  let closed = false
+  let text: SpeechText = { settled: '', partial: '' }
+  const queue = new LiveSpeechQueue((pcm) => {
+    session?.postMessage({ live: 'push', pcm, language }, [pcm.buffer])
+  })
+  const close = () => {
+    if (closed) return
+    closed = true
+    queue.clear()
+    session?.terminate()
+    session = undefined
+    liveSessions.delete(close)
+    ended()
+  }
+  liveSessions.add(close)
+  void (async () => {
+    const files = await speechStore(language).read()
+    if (closed || !files) return close()
+    const wasm = readWasm().slice().buffer
+    session = new SpeechWorker()
+    session.onerror = close
+    session.onmessageerror = close
+    session.onmessage = ({ data }: MessageEvent<{ events?: SpeechEvent[]; error?: string }>) => {
+      if (!data.events) return close()
+      if (data.events.length) {
+        text = applySpeechEvents(text, data.events)
+        update(text)
+      }
+      queue.advance()
+    }
+    session.postMessage({ live: 'start', language, wasm, files }, [wasm, ...files])
+  })().catch(close)
+  return {
+    push(pcm: Float32Array) {
+      if (!closed && !queue.push(pcm)) close()
+    },
+    pause: (paused: boolean) => queue.pause(paused),
+    close,
+  }
 }
 
 export async function recognizeLocalSpeech(

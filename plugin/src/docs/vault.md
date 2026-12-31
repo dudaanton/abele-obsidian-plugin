@@ -2229,7 +2229,8 @@ settings. Incoming settings cannot move an open key editor onto another record.
 On-device voice input stores `local` in `ai.voice.kind` and the optional
 language in `ai.voice.localLanguage`. The Voice input transfer section carries
 both choices. Downloaded weights are kept in the device's IndexedDB, outside
-the vault, sync, settings transfer, and vault backups.
+the vault, sync, settings transfer, and vault backups. A device can keep several
+model packs. The voice card holds live and final text with the current recording.
 
 Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
 Completions. The speech server connection stores its address, model, optional language and

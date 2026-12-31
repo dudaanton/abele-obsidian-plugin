@@ -19,6 +19,11 @@ import { t } from '@/i18n'
  * come back. Without a state of its own the panel sits there looking like nothing happened.
  */
 export type RecorderState = 'idle' | 'requesting' | 'recording' | 'paused' | 'recorded'
+type Tap = (
+  win: Window & typeof window,
+  source: MediaStreamAudioSourceNode,
+  state: Ref<RecorderState>
+) => undefined | (() => void)
 
 /** How often the loudness is sampled — 20 bars a second, which reads as movement, not flicker. */
 const LEVEL_MS = 50
@@ -44,7 +49,7 @@ export interface Recorder {
   elapsed: Ref<number>
   recording: Ref<Blob | null>
   error: Ref<string>
-  start(): Promise<void>
+  start(tap?: Tap, panelWindow?: Window & typeof window): Promise<void>
   pause(): void
   resume(): void
   stop(): Promise<Blob | null>
@@ -52,7 +57,8 @@ export interface Recorder {
   dispose(): void
 }
 
-export function useRecorder(win: Window & typeof window): Recorder {
+export function useRecorder(initialWindow: Window & typeof window): Recorder {
+  let win = initialWindow
   const state = ref<RecorderState>('idle')
   const levels = ref<number[]>([])
   const elapsed = ref(0)
@@ -72,6 +78,7 @@ export function useRecorder(win: Window & typeof window): Recorder {
   let ended: Promise<Blob | null> = Promise.resolve(null)
   let stopAsked = false
   let releaseSession: (() => void) | null = null
+  let releaseTap: (() => void) | undefined
 
   const supportedType = (): string | undefined =>
     MIME_TYPES.find((type) => win.MediaRecorder?.isTypeSupported?.(type))
@@ -94,6 +101,8 @@ export function useRecorder(win: Window & typeof window): Recorder {
 
   const startTicking = () => {
     stopTicking()
+    releaseTap?.()
+    releaseTap = undefined
     ticker = win.setInterval(sampleLevel, LEVEL_MS)
   }
 
@@ -136,8 +145,9 @@ export function useRecorder(win: Window & typeof window): Recorder {
     return recording.value
   }
 
-  const start = async (): Promise<void> => {
+  const start = async (tap?: Tap, panelWindow = initialWindow): Promise<void> => {
     release()
+    win = panelWindow
     const request = generation
     error.value = ''
     stopAsked = false
@@ -152,7 +162,7 @@ export function useRecorder(win: Window & typeof window): Recorder {
         return
       }
       stream = granted
-      record(granted, request)
+      record(granted, request, tap)
     } catch (cause) {
       if (request !== generation) return
       console.warn('[Abele] the microphone could not be started', cause)
@@ -162,11 +172,12 @@ export function useRecorder(win: Window & typeof window): Recorder {
     }
   }
 
-  const record = (source: MediaStream, request: number) => {
+  const record = (source: MediaStream, request: number, tap?: Tap) => {
     context = new win.AudioContext()
     analyser = context.createAnalyser()
     analyser.fftSize = 1024
-    context.createMediaStreamSource(source).connect(analyser)
+    const microphone = context.createMediaStreamSource(source)
+    microphone.connect(analyser)
 
     const mimeType = supportedType()
     const current = new win.MediaRecorder(source, mimeType ? { mimeType } : undefined)
@@ -193,6 +204,11 @@ export function useRecorder(win: Window & typeof window): Recorder {
     startedAt = win.performance.now()
     state.value = 'recording'
     startTicking()
+    try {
+      releaseTap = tap?.(win, microphone, state)
+    } catch (error) {
+      console.debug('[Abele] live speech capture could not start', error)
+    }
   }
 
   const pause = () => {

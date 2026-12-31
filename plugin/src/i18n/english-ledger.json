@@ -29730,5 +29730,15 @@
       "es",
       "lv"
     ]
+  },
+  "settings.voice.transcript": {
+    "englishHash": "238dfbe7992ebcb3d3208edbab23a4ba745c03c955e9e606b3d8d520e5f8d4ae",
+    "context": "Accessible name of the dictation transcript",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
   }
 }

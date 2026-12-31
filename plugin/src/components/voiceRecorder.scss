@@ -1,0 +1,69 @@
+.abele-voice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-secondary);
+
+  // In a dialog the dialog is its frame: no card drawn inside it.
+  .modal-content & {
+    padding: 0;
+    border: none;
+    background-color: transparent;
+  }
+}
+
+.abele-voice__row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+
+/** Away from the trash, which is the one press in the row that cannot be taken back. */
+.abele-voice__actions {
+  display: flex;
+  gap: var(--size-4-1);
+  margin-left: auto;
+}
+
+.abele-voice__hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  flex: 1 1 auto;
+}
+
+.abele-voice__time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/** The recording light: the same pulse Obsidian's own recorder uses. */
+.abele-voice__live {
+  color: var(--text-error);
+  animation: abele-voice-pulse 1.4s ease-in-out infinite;
+}
+
+.abele-voice__spinner {
+  animation: abele-voice-spin 1s linear infinite;
+}
+
+.abele-voice__error {
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+}
+
+@keyframes abele-voice-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes abele-voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

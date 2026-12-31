@@ -78,40 +78,48 @@
         />
         <span class="abele-voice__time">{{ clock(recorder.elapsed.value) }}</span>
       </div>
-      <div class="abele-voice__row">
-        <Icon icon="trash-2" :tooltip="t('screens.voice.discard')" @click="discard" />
-        <div class="abele-voice__actions">
-          <Button
-            :text="t('screens.voice.copy')"
-            :tooltip="t('screens.voice.copyTip')"
-            @click="ask(toClipboard)"
-          />
-          <!-- The main action where there is nowhere to send: a note takes the words directly. -->
-          <Button
-            :text="t('screens.voice.insert')"
-            :accent="!canSend"
-            :tooltip="t('screens.voice.insertTip')"
-            @click="ask(toText)"
-          />
-          <!-- Where the words can stay put: a comment keeps notes as well as questions. -->
-          <Button
-            v-if="canNote"
-            :text="t('screens.voice.note')"
-            :tooltip="t('screens.voice.noteTip')"
-            @click="ask(toNote)"
-          />
-          <Button
-            v-if="canSend"
-            :text="t('screens.voice.send')"
-            accent
-            :tooltip="t('screens.voice.sendTip')"
-            @click="ask(toSend)"
-          />
-        </div>
-      </div>
     </template>
 
-    <LocalSpeechModel v-if="missingLocalModel && !busy" compact />
+    <VoiceTranscript v-if="preview.text.value" v-bind="preview.text.value" />
+
+    <div v-if="recorder.state.value === 'recorded' && !busy" class="abele-voice__row">
+      <Icon icon="trash-2" :tooltip="t('screens.voice.discard')" @click="discard" />
+      <div class="abele-voice__actions">
+        <Button
+          :text="t('screens.voice.copy')"
+          :tooltip="t('screens.voice.copyTip')"
+          @click="ask(toClipboard)"
+        />
+        <!-- The main action where there is nowhere to send: a note takes the words directly. -->
+        <Button
+          :text="t('screens.voice.insert')"
+          :accent="!canSend"
+          :tooltip="t('screens.voice.insertTip')"
+          @click="ask(toText)"
+        />
+        <!-- Where the words can stay put: a comment keeps notes as well as questions. -->
+        <Button
+          v-if="canNote"
+          :text="t('screens.voice.note')"
+          :tooltip="t('screens.voice.noteTip')"
+          @click="ask(toNote)"
+        />
+        <Button
+          v-if="canSend"
+          :text="t('screens.voice.send')"
+          accent
+          :tooltip="t('screens.voice.sendTip')"
+          @click="ask(toSend)"
+        />
+      </div>
+    </div>
+
+    <LocalSpeechModel
+      v-if="missingLocalModel && !busy"
+      :key="preview.language.value"
+      :language="preview.language.value"
+      compact
+    />
     <span v-if="shownFailure" class="abele-voice__error" role="alert">{{ shownFailure }}</span>
     <div v-if="waiting && !busy" class="abele-voice__row">
       <Button
@@ -131,8 +139,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { Notice } from 'obsidian'
+import VoiceTranscript from './VoiceTranscript.vue'
+import { useVoicePreview } from '@/audio/local/useVoicePreview'
 import LocalSpeechModel from './LocalSpeechModel.vue'
 import { MissingSpeechModel } from '@/audio/local/runtime'
 import Icon from './obsidian/Icon.vue'
@@ -186,6 +196,7 @@ const root = useTemplateRef<HTMLElement>('root')
 const win = () => root.value?.win ?? window
 
 const recorder = useRecorder(window)
+const preview = useVoicePreview()
 const busy = ref(false)
 const failure = ref('')
 /** The key waits for this address; `again` is what was asked for when it was found waiting. */
@@ -218,7 +229,8 @@ const clock = (ms: number) => {
 const begin = async () => {
   failure.value = ''
   waiting.value = null
-  await recorder.start()
+  preview.reset()
+  await recorder.start(preview.tap, win())
 }
 
 const finish = async () => {
@@ -226,6 +238,7 @@ const finish = async () => {
 }
 
 const discard = () => {
+  preview.reset()
   missingLocalModel.value = false
   waiting.value = null
   stopPlaying()
@@ -270,6 +283,10 @@ const togglePlay = () => {
  * Read once: what is done with the words next, or tried again, does not pay for them twice.
  */
 let read: { blob: Blob; text: string } | null = null
+const previewWords = () => {
+  const text = preview.text.value
+  return text ? [text.settled, text.partial].filter(Boolean).join(' ') : ''
+}
 const words = async (again: () => Promise<void>): Promise<string | null> => {
   const blob = recorder.recording.value
   if (!blob) return null
@@ -287,15 +304,27 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
   waiting.value = null
   try {
     // Before the slow part: a key that waits is said while the recording is still on screen.
-    const options = transcriptionOptions()
+    const language = preview.language.value
+    const options = language
+      ? { kind: 'local' as const, language, apiKey: '', modelId: '' }
+      : transcriptionOptions()
+    if (options.kind === 'local') preview.language.value = options.language ?? 'en'
     const wav = await toWav(blob, win() as Window & typeof window)
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
     if (mine !== attempt) return null
-    read = { blob, text }
-    return text
+    const result = text || previewWords()
+    read = { blob, text: result }
+    if (options.kind === 'local') preview.text.value = { settled: result, partial: '' }
+    return result
   } catch (error) {
     if (mine === attempt) {
+      const fallback = previewWords()
+      if (fallback) {
+        preview.text.value = { settled: fallback, partial: '' }
+        read = { blob, text: fallback }
+        return fallback
+      }
       if (error instanceof MissingSpeechModel) missingLocalModel.value = true
       else failure.value = providerErrorWords(error)
       if (error instanceof KeyAddressWaits)
@@ -414,84 +443,29 @@ const toNote = async (): Promise<void> => {
   emit('close')
 }
 
-if (props.autoStart) void begin()
+let finalizing = false
+watch(
+  () => recorder.state.value,
+  async (state) => {
+    if (state !== 'recorded' || !preview.language.value) return
+    finalizing = true
+    try {
+      await words(async () => {})
+    } finally {
+      finalizing = false
+    }
+  }
+)
+onMounted(() => {
+  if (props.autoStart) void begin()
+})
 
 onBeforeUnmount(() => {
-  if (busy.value) takeOver = props.heir?.() ?? null
+  if (busy.value && !finalizing) takeOver = props.heir?.() ?? null
   if (!takeOver) cancelWords()
   stopPlaying()
   recorder.dispose()
 })
 </script>
 
-<style lang="scss">
-.abele-voice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background-color: var(--background-secondary);
-
-  // In a dialog the dialog is its frame: no card drawn inside it.
-  .modal-content & {
-    padding: 0;
-    border: none;
-    background-color: transparent;
-  }
-}
-
-.abele-voice__row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-width: 0;
-}
-
-/** Away from the trash, which is the one press in the row that cannot be taken back. */
-.abele-voice__actions {
-  display: flex;
-  gap: var(--size-4-1);
-  margin-left: auto;
-}
-
-.abele-voice__hint {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-  flex: 1 1 auto;
-}
-
-.abele-voice__time {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
-/** The recording light: the same pulse Obsidian's own recorder uses. */
-.abele-voice__live {
-  color: var(--text-error);
-  animation: abele-voice-pulse 1.4s ease-in-out infinite;
-}
-
-.abele-voice__spinner {
-  animation: abele-voice-spin 1s linear infinite;
-}
-
-.abele-voice__error {
-  color: var(--text-error);
-  font-size: var(--font-ui-smaller);
-}
-
-@keyframes abele-voice-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@keyframes abele-voice-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>
+<style lang="scss" src="./voiceRecorder.scss"></style>

@@ -4,7 +4,15 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { encodeWav } from '@/audio/wav'
 import { SPEECH_FILES } from '@/audio/local/models'
-import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import {
+  enterPhone,
+  evalLong,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
+import { boundedCapture } from './helpers/boundedCapture'
+import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 
 targets('desktop')
@@ -36,13 +44,37 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
     const { port } = server.address() as import('node:net').AddressInfo
     const base = JSON.stringify(`http://127.0.0.1:${port}/`)
     try {
-      const result = await evalLong(
-        `(async () => {
-        const { localSpeech, transcribe } = window.__abeleTest
+      const shots = shotDir('abele-voice-local-live')
+      for (const mobile of [false, true]) {
+        if (mobile) await enterPhone(390, 844)
+        const prefix = JSON.stringify(join(shots, mobile ? 'phone-' : 'desktop-'))
+        const result = await evalLong(
+          `(async () => {
+        const { localSpeech, transcribe, dictate, AbeleConfig } = window.__abeleTest
         const base = ${base}
         const store = localSpeech.store()
         const previous = await store.read()
         const signal = new AbortController().signal
+        const config = AbeleConfig.getInstance()
+        const originalAi = JSON.parse(JSON.stringify(config.ai))
+        const devices = navigator.mediaDevices
+        const microphone = Object.getOwnPropertyDescriptor(devices, 'getUserMedia')
+        let context
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+        const until = async find => {
+          for (let count = 0; count < 500; count++) {
+            const found = find()
+            if (found) return found
+            await pause(100)
+          }
+          throw Error('Expected dictation state did not render')
+        }
+        const capture = async name => {
+          await pause(200)
+          const target = require('@electron/remote').getCurrentWindow()
+          const image = await (${boundedCapture.toString()})(() => target.webContents.capturePage(), 15000)
+          require('fs').writeFileSync(${prefix} + name + '.png', image.toPNG())
+        }
         try {
           const files = []
           for (const file of localSpeech.files) {
@@ -51,19 +83,74 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
           await store.write(files, signal)
           const response = await fetch(base + 'sample.wav')
           const recording = new Uint8Array(await response.arrayBuffer())
-          return await transcribe(recording, { kind: 'local', apiKey: '', modelId: '', language: 'ru' })
+          const words = await transcribe(recording, { kind: 'local', apiKey: '', modelId: '', language: 'ru' })
+          config.editSettings(() => {
+            config.ai.enabled = true
+            config.ai.voice = { kind: 'local', localLanguage: 'ru', language: '', modelId: '', apiKeyId: '', endpoint: '' }
+          })
+          app.setting.open()
+          app.setting.openTabById('abele')
+          app.setting.activeTab.display()
+          await until(() => document.querySelector('.abele-settings__nav, .abele-settings__back'))
+          if (!document.querySelector('.abele-settings__nav')) document.querySelector('.abele-settings__back').click()
+          const tab = (selector, label) => [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === label)
+          ;(await until(() => tab('.abele-settings__nav .abele-tabs__tab', 'AI Agent'))).click()
+          ;(await until(() => tab('.abele-ai-settings__tabs .abele-tabs__tab', 'Models'))).click()
+          const picker = await until(() => [...document.querySelectorAll('.setting-item select')]
+            .find(el => el.options.length > 38))
+          picker.scrollIntoView({ block: 'center' })
+          await capture('languages')
+          app.setting.close()
+          Object.defineProperty(devices, 'getUserMedia', { configurable: true, value: async () => {
+            context = new AudioContext()
+            const destination = context.createMediaStreamDestination()
+            const buffer = await context.decodeAudioData(recording.slice().buffer)
+            const player = context.createBufferSource()
+            player.buffer = buffer
+            player.loop = true
+            player.connect(destination)
+            await context.resume()
+            player.start(context.currentTime + 0.6)
+            return destination.stream
+          } })
+          dictate(app)
+          const card = await until(() => document.querySelector('.modal .abele-voice'))
+          const transcript = () => card.querySelector('.abele-voice-transcript')
+          const icon = label => card.querySelector('[aria-label="' + label + '"]')
+          await until(() => transcript()?.textContent.trim())
+          await capture('short')
+          await until(() => transcript()?.scrollHeight > transcript()?.clientHeight)
+          await capture('scroll')
+          icon('Pause').click()
+          await until(() => icon('Carry on recording'))
+          await capture('paused')
+          icon('Carry on recording').click()
+          icon('Finish recording').click()
+          await until(() => [...card.querySelectorAll('button')].find(el => el.textContent.trim() === 'Insert'))
+          if (!transcript()?.textContent.trim()) throw Error('Missing final transcript')
+          await capture('final')
+          return words
         } finally {
+          app.setting.close()
+          document.querySelector('.modal:has(.abele-voice) .modal-close-button')?.click()
+          if (microphone) Object.defineProperty(devices, 'getUserMedia', microphone)
+          else delete devices.getUserMedia
+          await context?.close()
+          config.editSettings(() => { config.ai = originalAi })
+          await config.saveSettings()
           if (previous) await store.write(previous, signal)
           else await store.remove()
         }
       })()`,
-        90_000
-      )
-      expect(result.toLowerCase()).toContain('видеть в темноте')
+          110_000
+        )
+        expect(result.toLowerCase()).toContain('видеть в темноте')
+      }
     } finally {
+      await reloadApp('app.emulateMobile(false)').catch(() => {})
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   },
-  120_000
+  260_000
 )

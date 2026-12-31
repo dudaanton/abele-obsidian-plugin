@@ -486,9 +486,14 @@ key, waits for the person first.
 
 ### On-device dictation
 
-Choose **On this device** in Models → Voice input. Select English, Russian, or
-Ukrainian, or use the voice or app language. Press **Download model** to fetch
+Choose **On this device** in Models → Voice input. Select a language and writing system, or use the voice or app language.
+Languages in the same model pack share one download. Press **Download model** to fetch
 the verified model weights from a pinned TinyASR revision on
 `raw.githubusercontent.com`. Once ready, recognition runs locally and can be
 used offline. If the voice card needs the model, download it there and retry
 the action with the existing recording.
+
+When a model is ready, the voice card shows the words as you speak on devices
+with live capture support. Pause leaves the text in place. Finish checks the
+whole recording and shows the final words above the actions. If that check
+fails, the card uses the live words available so far.

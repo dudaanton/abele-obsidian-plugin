@@ -6,6 +6,7 @@ export const ru = {
   'settings.keyAddress.allowTooltip': 'Разрешить «{name}» отправлять ключ на {origin}',
   'settings.keyAddress.services': 'Адреса сервисов',
   'settings.keyAddress.allowedBySettings': '{origin} — разрешён настройками',
+  'settings.voice.transcript': 'Текст диктовки',
   'settings.voice.local': 'На этом устройстве',
   'settings.voice.localModel': 'Модель распознавания речи',
   'settings.voice.localDelete': 'Удалить модель',

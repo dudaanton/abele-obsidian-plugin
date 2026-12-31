@@ -1,4 +1,5 @@
 import { gunzipSync } from 'fflate'
+import type { SpeechEvent } from './liveState'
 
 type Engine = WebAssembly.Exports & {
   memory: WebAssembly.Memory
@@ -30,6 +31,18 @@ type Engine = WebAssembly.Exports & {
   tinyasr_file_finish(file: number): void
   tinyasr_file_next(file: number): number
   tinyasr_file_free(file: number): void
+  tinyasr_session_new(
+    model: number,
+    language: number,
+    beam: number,
+    timed: number,
+    low: number,
+    error: number,
+    capacity: number
+  ): number
+  tinyasr_session_push(session: number, pcm: number, length: number): number
+  tinyasr_session_finish(session: number): number
+  tinyasr_session_free(session: number): void
 }
 
 export async function loadSpeechEngine(wasm: ArrayBuffer, files: ArrayBuffer[]) {
@@ -78,6 +91,26 @@ export async function loadSpeechEngine(wasm: ArrayBuffer, files: ArrayBuffer[]) 
 
   return {
     memoryBytes: () => api.memory.buffer.byteLength,
+    live(language: string) {
+      const code = put(new TextEncoder().encode(language + '\0'))
+      const session = api.tinyasr_session_new(model, code[0], 0, 1, 0, error, capacity)
+      api.tinyasr_dealloc(...code)
+      if (!session) throw new Error(read(error) || 'Cannot start local recognition')
+      const events = (pointer: number): SpeechEvent[] =>
+        pointer ? (JSON.parse(read(pointer)) as SpeechEvent[]) : []
+      return {
+        push(pcm: Float32Array) {
+          const bytes = put(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
+          try {
+            return events(api.tinyasr_session_push(session, bytes[0], pcm.length))
+          } finally {
+            api.tinyasr_dealloc(...bytes)
+          }
+        },
+        finish: () => events(api.tinyasr_session_finish(session)),
+        close: () => api.tinyasr_session_free(session),
+      }
+    },
     recognize(pcm: Float32Array, language: string): string {
       const code = put(new TextEncoder().encode(language + '\0'))
       const file = api.tinyasr_file_new(model, code[0], 0, error, capacity)

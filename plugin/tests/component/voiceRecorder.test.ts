@@ -17,35 +17,48 @@ import Waveform from '@/components/obsidian/Waveform.vue'
 import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
 import { MissingSpeechModel } from '@/audio/local/runtime'
 
-const { recorder, transcribe, toWav, options, allow } = vi.hoisted(() => {
-  const state = { value: 'idle' as string }
-  return {
-    recorder: {
-      state,
-      levels: { value: [] as number[] },
-      elapsed: { value: 0 },
-      recording: { value: null as Blob | null },
-      error: { value: '' },
-      start: vi.fn(),
-      pause: vi.fn(),
-      resume: vi.fn(),
-      stop: vi.fn(),
-      reset: vi.fn(),
-      dispose: vi.fn(),
-    },
-    transcribe: vi.fn(),
-    toWav: vi.fn(),
-    options: vi.fn(),
-    allow: vi.fn(),
+const { recorder, transcribe, toWav, options, allow, settings, openLive, capture } = vi.hoisted(
+  () => {
+    const state = { value: 'idle' as string }
+    return {
+      recorder: {
+        state,
+        levels: { value: [] as number[] },
+        elapsed: { value: 0 },
+        recording: { value: null as Blob | null },
+        error: { value: '' },
+        start: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        stop: vi.fn(),
+        reset: vi.fn(),
+        dispose: vi.fn(),
+      },
+      transcribe: vi.fn(),
+      toWav: vi.fn(),
+      options: vi.fn(),
+      allow: vi.fn(),
+      settings: vi.fn(),
+      openLive: vi.fn(),
+      capture: vi.fn(),
+    }
   }
-})
+)
 
 vi.mock('@/audio/useRecorder', () => ({ useRecorder: () => recorder }))
 vi.mock('@/audio/wav', () => ({ toWav }))
 vi.mock('@/ai/transcription', () => ({ transcribe }))
 vi.mock('@/ai/transcriptionSettings', () => ({
   transcriptionOptions: options,
+  voiceSettings: settings,
 }))
+vi.mock('@/audio/local/runtime', async (original) => ({
+  ...(await original<typeof import('@/audio/local/runtime')>()),
+  openLiveSpeech: openLive,
+  supportsLocalSpeech: () => true,
+  speechStore: () => ({ has: async () => true }),
+}))
+vi.mock('@/audio/local/capture', () => ({ captureSpeechPcm: capture }))
 vi.mock('@/secrets/manualConsent', () => ({
   allowWaitingService: allow,
   keyConsentError: () => 'Could not save key permission',
@@ -88,6 +101,7 @@ it('offers the local model and keeps the recording available to retry', async ()
 })
 
 beforeEach(() => {
+  recorder.state = ref('idle')
   recorder.state.value = 'idle'
   recorder.levels.value = []
   recorder.elapsed.value = 0
@@ -95,9 +109,91 @@ beforeEach(() => {
   recorder.error.value = ''
   vi.clearAllMocks()
   options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
+  settings.mockReturnValue({ kind: 'chat' })
   allow.mockResolvedValue(undefined)
   toWav.mockResolvedValue(new Uint8Array([1, 2, 3]))
   transcribe.mockResolvedValue('привет как дела')
+})
+
+describe('on-device dictation', () => {
+  function start(kind: string) {
+    settings.mockReturnValue({ kind, localLanguage: 'ru' })
+    const cleanup = vi.fn()
+    if (kind === 'local') {
+      openLive.mockImplementationOnce((_language, update) => {
+        update({ settled: 'sample settled', partial: 'sample pending' })
+        return { push: vi.fn(), pause: vi.fn(), close: cleanup }
+      })
+    }
+    recorder.start.mockImplementationOnce((tap, win) => {
+      recorder.state.value = 'recording'
+      const release = tap(win, {}, recorder.state)
+      recorder.dispose.mockImplementationOnce(() => release?.())
+      recorder.reset.mockImplementationOnce(() => release?.())
+    })
+    recorder.stop.mockImplementationOnce(() => {
+      recorder.recording.value = new Blob(['sample'])
+      recorder.state.value = 'recorded'
+    })
+    return { wrapper: open(), cleanup }
+  }
+
+  it('keeps the live words on pause and uses the final words without a second file pass', async () => {
+    const { wrapper } = start('local')
+    transcribe.mockResolvedValueOnce('sample final')
+    await clickIcon(wrapper, 'Start recording')
+    expect(wrapper.get('.abele-voice-transcript__partial').text()).toBe('sample pending')
+    recorder.state.value = 'paused'
+    await flushPromises()
+    expect(wrapper.text()).toContain('sample settled')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(wrapper.get('.abele-voice-transcript').text()).toBe('sample final')
+    await clickButton(wrapper, 'Insert')
+    expect(wrapper.emitted('text')).toEqual([['sample final']])
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('uses the live words when the final file pass fails', async () => {
+    const { wrapper } = start('local')
+    transcribe.mockRejectedValueOnce(new Error('Sample file error'))
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    await clickButton(wrapper, 'Insert')
+    expect(wrapper.emitted('text')).toEqual([['sample settled sample pending']])
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('releases the live session on discard', async () => {
+    const { wrapper, cleanup } = start('local')
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Throw the recording away')
+    expect(cleanup).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('still recognizes the file when live capture cannot start', async () => {
+    const { wrapper } = start('local')
+    openLive.mockReset().mockReturnValueOnce(undefined)
+    transcribe.mockResolvedValueOnce('sample final without live capture')
+    await clickIcon(wrapper, 'Start recording')
+    expect(wrapper.find('.abele-voice-transcript').exists()).toBe(false)
+    await clickIcon(wrapper, 'Finish recording')
+    await clickButton(wrapper, 'Insert')
+    expect(wrapper.emitted('text')).toEqual([['sample final without live capture']])
+    wrapper.unmount()
+  })
+
+  it.each(['chat', 'speech'])('does not open a PCM path for %s', async (kind) => {
+    const { wrapper } = start(kind)
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(openLive).not.toHaveBeenCalled()
+    expect(capture).not.toHaveBeenCalled()
+    expect(transcribe).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
 })
 
 describe('before anything is recorded', () => {

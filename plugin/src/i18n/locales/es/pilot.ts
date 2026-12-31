@@ -6,6 +6,7 @@ export const es = {
   'settings.keyAddress.allowTooltip': 'Permitir que {name} envíe su clave a {origin}',
   'settings.keyAddress.services': 'Direcciones de servicios',
   'settings.keyAddress.allowedBySettings': '{origin} — permitida por los ajustes',
+  'settings.voice.transcript': 'Texto del dictado',
   'settings.voice.local': 'En este dispositivo',
   'settings.voice.localModel': 'Modelo de reconocimiento de voz',
   'settings.voice.localDelete': 'Eliminar modelo',
