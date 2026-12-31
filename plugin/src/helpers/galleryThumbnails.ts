@@ -2,7 +2,7 @@
 type PhotoFile = { path: string; stat: { mtime: number; size: number } }
 type Resize = (bytes: ArrayBuffer) => Promise<string | null>
 
-type Entry = { preview: Promise<string | null>; refs: number }
+type Entry = { preview: Promise<string | null>; refs: number; cancel?: () => void }
 const cache = new Map<string, Entry>()
 const MAX_ENTRIES = 96
 const MIN_BYTES = 512_000
@@ -66,9 +66,10 @@ export function isAnimatedGalleryImage(buffer: ArrayBuffer, path: string): boole
   return /\.gif$/i.test(path)
 }
 
-function schedule(work: () => Promise<string | null>): Promise<string | null> {
+function schedule(work: () => Promise<string | null>, signal: AbortSignal): Promise<string | null> {
   return new Promise((resolve) => {
     const start = () => {
+      signal.removeEventListener('abort', cancel)
       active++
       void work()
         .then(resolve, () => resolve(null))
@@ -77,8 +78,16 @@ function schedule(work: () => Promise<string | null>): Promise<string | null> {
           jobs.shift()?.()
         })
     }
+    const cancel = () => {
+      const index = jobs.indexOf(start)
+      if (index >= 0) jobs.splice(index, 1)
+      resolve(null)
+    }
     if (active < 2) start()
-    else jobs.push(start)
+    else {
+      jobs.push(start)
+      signal.addEventListener('abort', cancel, { once: true })
+    }
   })
 }
 
@@ -86,16 +95,18 @@ export function needsGalleryThumbnail(file: PhotoFile): boolean {
   return file.stat.size >= MIN_BYTES && /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.path)
 }
 
-export function galleryThumbnailKey(file: PhotoFile): string {
-  return `${file.path}\0${file.stat.mtime}\0${file.stat.size}`
+export function galleryThumbnailKey(file: PhotoFile, edge = 768): string {
+  return `${file.path}\0${file.stat.mtime}\0${file.stat.size}\0${edge}`
 }
 
 export function clearGalleryThumbnails(): void {
   generation++
-  for (const entry of cache.values())
+  for (const entry of cache.values()) {
+    entry.cancel?.()
     void entry.preview.then((url): void => {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
     })
+  }
   cache.clear()
   failedPreviewPaths.clear()
 }
@@ -105,6 +116,7 @@ function prune(): void {
     if (cache.size <= MAX_ENTRIES) break
     if (entry.refs > 0) continue
     cache.delete(key)
+    entry.cancel?.()
     void entry.preview.then((url): void => {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
     })
@@ -115,42 +127,60 @@ export function releaseGalleryThumbnail(key: string): void {
   const entry = cache.get(key)
   if (!entry) return
   entry.refs = Math.max(0, entry.refs - 1)
+  if (!entry.refs && entry.cancel) {
+    cache.delete(key)
+    entry.cancel()
+  }
   prune()
 }
+
+export const PICKER_THUMBNAIL_EDGE = 256
 
 export function galleryThumbnail(
   file: PhotoFile,
   read: () => Promise<ArrayBuffer>,
-  resize: Resize = (bytes) => resizeGalleryPhoto(bytes, file.path),
-  retain = false
+  resize?: Resize,
+  retain = false,
+  edge = 768
 ): Promise<string | null> {
-  const key = galleryThumbnailKey(file)
+  const key = galleryThumbnailKey(file, edge)
   const hit = cache.get(key)
   if (hit !== undefined) {
     if (retain) hit.refs++
     return hit.preview
   }
   const started = generation
+  const controller = new AbortController()
+  const cancelled = () => controller.signal.aborted || started !== generation
   const pending = schedule(async () => {
-    if (started !== generation) return null
+    if (cancelled()) return null
     try {
       const bytes = await read()
-      if (started !== generation || isAnimatedGalleryImage(bytes, file.path)) return null
-      const url = await resize(bytes)
-      if (started === generation) return url
+      if (cancelled() || isAnimatedGalleryImage(bytes, file.path)) return null
+      const url = await (resize ? resize(bytes) : resizeGalleryPhoto(bytes, file.path, edge))
+      if (!cancelled()) return url
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
       return null
     } catch (error) {
-      if (started === generation) logPreviewFailure(file.path, error)
+      if (!cancelled()) logPreviewFailure(file.path, error)
       return null
     }
+  }, controller.signal)
+  const entry: Entry = { preview: pending, refs: retain ? 1 : 0 }
+  if (edge === PICKER_THUMBNAIL_EDGE) entry.cancel = () => controller.abort()
+  void pending.then(() => {
+    delete entry.cancel
   })
-  cache.set(key, { preview: pending, refs: retain ? 1 : 0 })
+  cache.set(key, entry)
   prune()
   return pending
 }
 
-async function resizeGalleryPhoto(bytes: ArrayBuffer, path: string): Promise<string | null> {
+async function resizeGalleryPhoto(
+  bytes: ArrayBuffer,
+  path: string,
+  edge: number
+): Promise<string | null> {
   if (typeof createImageBitmap !== 'function') throw new Error('Image bitmap decoding unavailable')
   let bitmap: ImageBitmap | null = null
   try {
@@ -167,12 +197,12 @@ async function resizeGalleryPhoto(bytes: ArrayBuffer, path: string): Promise<str
               : 'image/jpeg'
     const source = new Blob([bytes], { type })
     try {
-      bitmap = await createImageBitmap(source, { resizeWidth: 768, resizeQuality: 'high' })
+      bitmap = await createImageBitmap(source, { resizeWidth: edge, resizeQuality: 'high' })
     } catch {
       bitmap = await createImageBitmap(source)
     }
     const canvas = createEl('canvas')
-    const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const context = canvas.getContext('2d')

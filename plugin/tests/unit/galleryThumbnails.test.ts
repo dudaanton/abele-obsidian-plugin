@@ -26,6 +26,27 @@ describe('gallery thumbnails', () => {
     revoke.mockRestore()
   })
 
+  it('drops queued picker thumbnails as soon as their last cell leaves', async () => {
+    const { promise, resolve } = Promise.withResolvers<ArrayBuffer>()
+    const stat = { size: 600_000, mtime: 1 }
+    const running = ['first.jpg', 'second.jpg'].map((path) =>
+      galleryThumbnail(
+        { path, stat },
+        () => promise,
+        async () => null,
+        true,
+        256
+      )
+    )
+    const file = { path: 'queued.jpg', stat }
+    const read = vi.fn(async () => new ArrayBuffer(4))
+    const queued = galleryThumbnail(file, read, async () => null, true, 256)
+    releaseGalleryThumbnail(galleryThumbnailKey(file, 256))
+    resolve(new ArrayBuffer(4))
+    await Promise.all([...running, queued])
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('keeps animated GIF, WebP and APNG on their original URL', async () => {
     const gif = new TextEncoder().encode('GIF89a').buffer
     const webp = new Uint8Array(30)

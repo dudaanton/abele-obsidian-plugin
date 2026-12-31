@@ -235,7 +235,7 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
         ${PRELUDE}
         const prefix = 'sample-gallery-batch-'
         const existing = new Set(app.vault.getFiles().map(f => f.path))
-        const paths = ['one', 'two', 'three'].map(name =>
+        const paths = ['one', 'two', 'three', ...Array.from({ length: 33 }, (_, i) => 'extra-' + i)].map(name =>
           ${JSON.stringify(DIR + '/Attachments/')} + prefix + name + '.png')
         const bytes = await app.vault.readBinary(app.vault.getAbstractFileByPath(${JSON.stringify(IMG)}))
         const opened = leaf() || (${createFixtureTab})(app.workspace)
@@ -250,7 +250,21 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           return node
         }
         try {
-          for (const path of paths) await app.vault.createBinary(path, bytes)
+          for (const [index, path] of paths.entries()) {
+            const canvas = document.createElement('canvas')
+            canvas.width = [360, 240, 180][index % 3]
+            canvas.height = [180, 240, 360][index % 3]
+            const ctx = canvas.getContext('2d')
+            ctx.fillStyle = 'hsl(' + (index * 47 % 360) + ' 76% 43%)'
+            ctx.fillRect(0, 0, canvas.width, canvas.height)
+            ctx.fillStyle = 'white'
+            ctx.font = 'bold 52px sans-serif'
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.fillText(String(index + 1), canvas.width / 2, canvas.height / 2)
+            const photo = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+            await app.vault.createBinary(path, await photo.arrayBuffer())
+          }
           editor.setValue('::abele-gallery::\\n\\nEnd.')
           editor.setCursor({ line: 2, ch: 0 })
           const root = opened.view.containerEl
@@ -281,6 +295,19 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
             await wait(100)
           }
           await type(prefix)
+          const grid = await find('[role=listbox]', picker)
+          const firstCell = (await find('[role=option]', grid)).title
+          if (grid.scrollHeight <= grid.clientHeight) throw new Error('Fixture should scroll')
+          grid.scrollTop = grid.scrollHeight
+          await wait(200)
+          if (Array.from(grid.querySelectorAll('[role=option]')).some(row => row.title === firstCell))
+            throw new Error('The first row should have been virtualized out')
+          await shoot(${JSON.stringify(layout + '-picker-scrolled')})
+          await type('')
+          await type(prefix)
+          const thumbnailDeadline = Date.now() + 5000
+          while (!picker.querySelector('img[src^="blob:"]') && Date.now() < thumbnailDeadline) await wait(50)
+          await find('img[src^="blob:"]', picker)
           await shoot(${JSON.stringify(layout + '-picker-empty-selection')})
           const present = Array.from(picker.querySelectorAll('[aria-disabled=true]')).find(row => row.title.includes('disk-one'))
           present?.click()
@@ -290,13 +317,25 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           await shoot(${JSON.stringify(layout + '-picker-no-results')})
           await type(prefix)
           for (const index of [2, 0, 1]) {
+            await type(paths[index].split('/').at(-1))
             const row = Array.from(picker.querySelectorAll('[role=option]')).find(row => row.title === paths[index])
             if (!row) throw new Error('Missing fixture media')
-            row.click()
+            if (${JSON.stringify(layout)} === 'desktop') {
+              search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+              row.closest('[role=listbox]').dispatchEvent(new KeyboardEvent('keydown', {
+                key: ' ', code: 'Space', bubbles: true
+              }))
+            } else row.click()
           }
-          await wait(100)
+          await type(prefix)
+          const populatedGrid = await find('[role=listbox]', picker)
+          populatedGrid.scrollTop = populatedGrid.scrollHeight
+          await wait(200)
+          const chosen = Array.from(populatedGrid.querySelectorAll('[aria-selected=true]'))
+          if (chosen.length !== 3 || chosen.some(row => !row.querySelector('.abele-gallery-picker__order')))
+            throw new Error('Missing numbered selections')
           await shoot(${JSON.stringify(layout + '-picker-three-selected')})
-          ;(await find('button.mod-cta', picker)).click()
+          ;(await find('button.mod-cta', picker.closest('.modal').querySelector('.abele-modal__footer'))).click()
           const addedBy = Date.now() + 5000
           while (!editor.getValue().includes(paths[1]) && Date.now() < addedBy) await wait(50)
           const nextHeader = await find('.cm-content .abele-gallery__header', root)
