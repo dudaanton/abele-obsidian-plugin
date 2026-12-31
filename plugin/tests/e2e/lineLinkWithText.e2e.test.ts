@@ -39,7 +39,7 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
               app.vault.setConfig('useMarkdownLinks', ${markdown})
               app.vault.setConfig('defaultViewMode', 'source')
               app.vault.setConfig('livePreview', true)
-              const source = await app.vault.create(${JSON.stringify(source)}, 'Intro\\n' + ${JSON.stringify(selection)} + '\\nEnd')
+              const source = await app.vault.create(${JSON.stringify(source)}, '# Intro\\n' + ${JSON.stringify(selection)} + '\\n# End')
               state.files.push(source)
               state.leaf = (${createFixtureTab.toString()})(app.workspace)
               await state.leaf.openFile(source, {active: true})
@@ -49,11 +49,22 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
               editor.focus()
               const content = view.contentEl.querySelector('.cm-content')
               await new Promise(requestAnimationFrame)
-              const r = content.getBoundingClientRect()
-              content.dispatchEvent(new PointerEvent('contextmenu', {
-                bubbles: true, cancelable: true, button: 2, clientX: r.left + 12, clientY: r.top + 20,
-                pointerType: ${JSON.stringify(phone ? 'touch' : 'mouse')}
-              }))
+              if (${phone}) {
+                // Use the explicit entry point of Obsidian's mobile Show context menu command.
+                // Emulation still runs in Electron, where that command injects a right-click.
+                const cursor = editor.coordsAtPos(editor.getCursor('head'))
+                if (!cursor) throw Error('The selected text has no menu anchor')
+                await view.editMode.onContextMenu(new MouseEvent('contextmenu', {
+                  bubbles: true, view: content.ownerDocument.defaultView,
+                  clientX: cursor.left, clientY: cursor.top
+                }), true)
+              } else {
+                const r = content.getBoundingClientRect()
+                content.dispatchEvent(new PointerEvent('contextmenu', {
+                  bubbles: true, cancelable: true, button: 2, clientX: r.left + 12, clientY: r.top + 20,
+                  pointerType: 'mouse'
+                }))
+              }
               const items = await until(() => {
                 const items = [...content.ownerDocument.querySelectorAll('.menu .menu-item-title')]
                   .filter(el => el.closest('.menu').getBoundingClientRect().width > 0)
@@ -69,7 +80,7 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
                 join(shots, `${phone ? 'phone' : 'desktop'}-${markdown ? 'markdown' : 'wiki'}.png`)
               )
 
-              const report = evalAsync<{ copied: string; selected: string[] }>(`(async () => {
+              const report = evalAsync<{ copied: string; opened: string[] }>(`(async () => {
               ${WAIT_PRELUDE}
               const state = window.__lineLinkFixture
               const doc = state.leaf.view.contentEl.ownerDocument
@@ -83,12 +94,25 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
                 return text !== previous && text.includes('#L2-L3') && text
               }, 5000)
               if (!copied) throw Error('The context-menu action did not copy a line link')
+              if (${phone}) {
+                const editor = state.leaf.view.editor
+                editor.focus()
+                editor.setSelection({line: 1, ch: 0}, {line: 2, ch: editor.getLine(2).length})
+                clipboard.clear()
+                if (!app.commands.executeCommandById('abele:copy-link-with-text'))
+                  throw Error('The mobile toolbar command was unavailable with a selection')
+                if (!await until(() => clipboard.readText() === copied, 5000))
+                  throw Error('The mobile toolbar command did not copy the same link')
+              }
               const file = await app.vault.create(${JSON.stringify(destination)}, 'Intro\\n\\n' + copied + '\\n\\nAfter')
               state.files.push(file)
-              const selected = []
+              const opened = []
               for (const mode of ['preview', 'source']) {
-                await state.leaf.setViewState({type: 'markdown', active: true,
-                  state: {file: file.path, mode, source: false}})
+                app.vault.setConfig('defaultViewMode', mode)
+                for (const target of [state.files[0], file])
+                  await state.leaf.setViewState({type: 'markdown', active: true,
+                    state: {file: target.path, mode, source: false}})
+
                 const expected = ${JSON.stringify(markdown ? 'Bold | [brackets] shown end' : 'Bold ¦ (brackets) shown end')}
                 const hit = await until(() => {
                   const content = state.leaf.view.contentEl
@@ -103,17 +127,31 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
                 hit.click()
                 const matching = await until(() => {
                   const view = state.leaf.view
-                  if (view.file?.path !== state.files[0].path) return null
-                  return view.editor?.getSelection() === ${JSON.stringify(selection)}
-                    ? view.editor.getSelection() : null
-                })
-                if (!matching) throw Error('The line range was not selected from ' + mode)
-                selected.push(matching)
+                  if (view.file?.path !== state.files[0].path || view.getMode() !== mode) return null
+                  if (mode === 'source') return view.editor?.getSelection() === ${JSON.stringify(selection)}
+                  const reading = view.contentEl.querySelector('.markdown-preview-view')
+                  if (!reading) return false
+                  const viewport = reading.getBoundingClientRect()
+                  return [...reading.querySelectorAll('.abele-line-flash')].some(block => {
+                    const text = block.textContent ?? ''
+                    const box = block.getBoundingClientRect()
+                    return text.includes('Bold') && text.includes('shown end') &&
+                      box.height > 0 && box.top >= viewport.top && box.bottom <= viewport.bottom
+                  })
+                }, 5000, 25)
+                if (!matching) {
+                  const view = state.leaf.view
+                  const action = mode === 'preview' ? 'flashed on screen' : 'selected in the editor'
+                  throw Error('The lines were not ' + action + ': ' + JSON.stringify({
+                    openedTarget: view.file?.path === state.files[0].path, mode: view.getMode()
+                  }))
+                }
+                opened.push(mode)
               }
-              return {copied, selected}
+              return {copied, opened}
             })()`)
               expect(report.copied.startsWith('[[')).toBe(!markdown)
-              expect(report.selected).toEqual([selection, selection])
+              expect(report.opened).toEqual(['preview', 'source'])
             } finally {
               try {
                 evalAsync(`(async () => {
