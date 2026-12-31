@@ -11,7 +11,8 @@ it('reports renderer errors from the footer probe with their message and phase',
 
 it('restores a chat probe leaf only while it belongs to the workspace', () => {
   const script = source('chatPictures')
-  expect(script).toContain('if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf')
+  expect(script).toContain('if (savedWorkspace) await phoneBoundary(window, savedWorkspace)')
+  expect(script).toContain('else if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf')
   expect(script).not.toContain('if (previousLeaf?.view.containerEl.isConnected)')
 })
 

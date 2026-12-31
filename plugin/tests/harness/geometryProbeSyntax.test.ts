@@ -15,7 +15,11 @@ import { layoutFixtureScript } from '../e2e/helpers/layoutFixtureScript'
 import { phoneLayoutDialogs } from '../e2e/helpers/phoneLayoutPhase'
 import { settledGeometry } from '../helpers/settledGeometry'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
-import { createFixtureTab, hasFixtureLeaf } from '../e2e/helpers/phoneFixtureWorkspace'
+import {
+  createFixtureTab,
+  hasFixtureLeaf,
+  phoneWorkspaceBoundary,
+} from '../e2e/helpers/phoneFixtureWorkspace'
 
 it.each([
   ['dialogRings', 'script'],
@@ -40,6 +44,7 @@ it.each([
     modalDismiss,
     createFixtureTab,
     hasFixtureLeaf,
+    phoneWorkspaceBoundary,
     WAIT_PRELUDE,
     BOOK: 'Sample fixture/sample-book.epub',
     FAMILY: 'Sample Serif',
@@ -68,7 +73,12 @@ it.each([
     NODE_PANEL_SCREENS: ['node panel', 'node panel files'],
   }
   const script = new Function(...Object.keys(scope), `return ${template}`)(...Object.values(scope))
-  expect(() => new Function(`return ${script}`)).not.toThrow()
+  expect(
+    () =>
+      new Function(
+        file === 'chatPictures' ? `return (async () => {${script}})()` : `return ${script}`
+      )
+  ).not.toThrow()
   if (file === 'phoneLayout') {
     const openDialog = vi.fn(() => {
       throw Error('Sample fixture unavailable')

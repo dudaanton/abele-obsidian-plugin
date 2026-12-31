@@ -1,6 +1,10 @@
 import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
-import { createFixtureTab, hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
+import {
+  createFixtureTab,
+  hasFixtureLeaf,
+  phoneWorkspaceBoundary,
+} from './helpers/phoneFixtureWorkspace'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { shotDir } from './helpers/shots'
@@ -19,6 +23,13 @@ const SHOTS = shotDir('chat-pictures')
 const PANE_PRELUDE = `
   const ownedPanes = []
   const previousLeaf = app.workspace.activeLeaf
+  const phoneBoundary = ${phoneWorkspaceBoundary.toString()}
+  const savedWorkspace = window.__e2eHost ? await phoneBoundary(window) : undefined
+  const restorePictureWorkspace = async () => {
+    for (const leaf of ownedPanes) if (ownsLeaf(leaf)) leaf.detach()
+    if (savedWorkspace) await phoneBoundary(window, savedWorkspace)
+    else if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+  }
   const ownsLeaf = leaf => (${hasFixtureLeaf.toString()})(app.workspace, leaf)
   const makePane = async () => {
     const leaf = (${createFixtureTab})(app.workspace, 'split')
@@ -129,10 +140,9 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
           session.getTools = originalTools
           await chats.closeTab(tab)
           if (prior) chats.switchTab(prior)
-          for (const leaf of ownedPanes) if (ownsLeaf(leaf)) leaf.detach()
-          if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
           if (chatFile && app.vault.getAbstractFileByPath(chatFile.path)) await app.vault.delete(chatFile)
           const file = app.vault.getAbstractFileByPath(path); if (file) await app.vault.delete(file)
+          await restorePictureWorkspace()
         }
       })()`,
             120_000
@@ -344,8 +354,7 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
         if (chats.getRun(runId)) await chats.closeTab(runId)
         await chats.closeTab(tab)
         if (prior) chats.switchTab(prior)
-        for (const leaf of ownedPanes) if (ownsLeaf(leaf)) leaf.detach()
-        if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+        await restorePictureWorkspace()
       }
     })()`,
           120_000
@@ -483,8 +492,7 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
         await chats.closeTab(tab)
         for (const file of files) if (app.vault.getAbstractFileByPath(file.path)) await app.vault.delete(file)
         if (previous) chats.switchTab(previous)
-        for (const leaf of ownedPanes) if (ownsLeaf(leaf)) leaf.detach()
-        if (ownsLeaf(previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+        await restorePictureWorkspace()
       }
     })()`,
             120_000
