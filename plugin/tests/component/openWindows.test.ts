@@ -30,9 +30,9 @@ beforeEach(() => {
     getLeavesOfType: () => [],
     getActiveFile: () => null,
     getLeaf: vi.fn(() => ({ openFile: async () => {}, view: {} })),
-    iterateAllLeaves: (each: (leaf: unknown) => void) => {
+    iterateAllLeaves: (each: (leaf: unknown) => unknown) => {
       for (const doc of [document, second, second])
-        each({ view: { containerEl: doc.createElement('div') } })
+        if (each({ view: { containerEl: doc.createElement('div') } })) return
       // A leaf whose view is not made yet.
       each({})
     },

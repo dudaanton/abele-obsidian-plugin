@@ -30,8 +30,8 @@ it('uses root-view enumeration to detach deferred and pathless cards before asse
   const ordinary = make('markdown')
   const workspace = {
     getLeavesOfType: vi.fn(() => []),
-    iterateRootLeaves: vi.fn((visit: (leaf: any) => void) => {
-      for (const leaf of leaves) visit(leaf)
+    iterateRootLeaves: vi.fn((visit: (leaf: any) => unknown) => {
+      for (const leaf of leaves) if (visit(leaf)) break
     }),
   }
   const serialized = new Function(
@@ -65,8 +65,8 @@ it('closes initialized and deferred owned cards using the leaf state, preserving
     leaves.delete(initialized)
   })
   const workspace = {
-    iterateRootLeaves: vi.fn((visit: (leaf: typeof owned) => void) => {
-      for (const leaf of leaves) visit(leaf)
+    iterateRootLeaves: vi.fn((visit: (leaf: typeof owned) => unknown) => {
+      for (const leaf of leaves) if (visit(leaf)) break
     }),
   }
   const serialized = new Function(
