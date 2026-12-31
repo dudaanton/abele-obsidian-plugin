@@ -8,6 +8,7 @@ const MAX_ENTRIES = 96
 const MIN_BYTES = 512_000
 const jobs: Array<() => void> = []
 let active = 0
+let generation = 0
 const HEADER_SCAN_LIMIT = 64 * 1024
 const failedPreviewPaths = new Set<string>()
 
@@ -90,6 +91,7 @@ export function galleryThumbnailKey(file: PhotoFile): string {
 }
 
 export function clearGalleryThumbnails(): void {
+  generation++
   for (const entry of cache.values())
     void entry.preview.then((url): void => {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
@@ -128,12 +130,18 @@ export function galleryThumbnail(
     if (retain) hit.refs++
     return hit.preview
   }
+  const started = generation
   const pending = schedule(async () => {
+    if (started !== generation) return null
     try {
       const bytes = await read()
-      return isAnimatedGalleryImage(bytes, file.path) ? null : await resize(bytes)
+      if (started !== generation || isAnimatedGalleryImage(bytes, file.path)) return null
+      const url = await resize(bytes)
+      if (started === generation) return url
+      if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+      return null
     } catch (error) {
-      logPreviewFailure(file.path, error)
+      if (started === generation) logPreviewFailure(file.path, error)
       return null
     }
   })

@@ -11,6 +11,21 @@ import {
 describe('gallery thumbnails', () => {
   beforeEach(() => clearGalleryThumbnails())
 
+  it('revokes referenced and late previews when the cache is cleared', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const read = async () => new ArrayBuffer(4)
+    const stat = { size: 600_000, mtime: 1 }
+    await galleryThumbnail({ path: 'sample.jpg', stat }, read, async () => 'blob:ready', true)
+    const { promise, resolve } = Promise.withResolvers<string>()
+    const late = galleryThumbnail({ path: 'late.jpg', stat }, read, () => promise, true)
+    await Promise.resolve()
+    clearGalleryThumbnails()
+    resolve('blob:late')
+    expect(await late).toBeNull()
+    expect(revoke.mock.calls).toEqual([['blob:ready'], ['blob:late']])
+    revoke.mockRestore()
+  })
+
   it('keeps animated GIF, WebP and APNG on their original URL', async () => {
     const gif = new TextEncoder().encode('GIF89a').buffer
     const webp = new Uint8Array(30)
