@@ -25,11 +25,11 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
   ${recipientLayoutProbe}
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const restore = recipientFixture(), report = { error: '', shots: [], cleanupErrors: [] }
-  let completion, modal
+  let completion, modal, fixture
   const close = async () => {
     if (!completion) return
     const settled = completion; completion = null
-    await closeDialogControl(modal)
+    await fixture.closeFixture(modal)
     await settleDialog(settled, 'Recipient completion did not settle', dialogState)
   }
   const shot = async label => {
@@ -42,8 +42,9 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
   }
   try {
     let openingError
-    const priorRecipient = document.querySelector('.modal[data-abele-fixture="key-destinations"]')
-    completion = window.__abeleTest.openDialog('key-destinations')
+    const priorRecipient = recipientModal('key-destinations')
+    fixture = openRecipientFixture('key-destinations')
+    completion = fixture.completion
     completion?.catch(error => { openingError = error })
     modal = await openRecipient('key-destinations', priorRecipient, () => openingError)
     Object.assign(report, await recipientActions(modal))
@@ -62,8 +63,9 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
     }
     await close()
     openingError = null
-    const priorRequest = document.querySelector('.modal[data-abele-fixture="saved-key-request"]')
-    completion = window.__abeleTest.openDialog('saved-key-request')
+    const priorRequest = recipientModal('saved-key-request')
+    fixture = openRecipientFixture('saved-key-request')
+    completion = fixture.completion
     completion?.catch(error => { openingError = error })
     const request = modal = await openRecipient('saved-key-request', priorRequest, () => openingError)
     await waitForUi(() => request.querySelector('.abele-modal__footer button'), 'Saved-key request footer did not render', dialogState)
@@ -98,10 +100,11 @@ describe('native recipient action layout', () => {
       } finally { api.openDialog = original; store.get = get }
       result.stateRestored = state() === before && config.ai === ai
       const ordinary = { error: '', cleanupErrors: [] }
-      let ordinaryModal, openingError
-      const priorModal = document.querySelector('.modal[data-abele-fixture="key-destinations"]')
+      let ordinaryModal, openingError, fixture
+      const priorModal = recipientModal('key-destinations')
       try {
-        completion = api.openDialog('key-destinations')
+        fixture = openRecipientFixture('key-destinations', api)
+        completion = fixture.completion
         completion?.catch(error => { openingError = error })
         const modal = ordinaryModal = await openRecipient('key-destinations', priorModal, () => openingError)
         result.ordinaryActions = [...modal.querySelectorAll('.abele-modal__body button')].map(button => button.textContent.trim())
@@ -110,7 +113,7 @@ describe('native recipient action layout', () => {
         else { const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage(); require('fs').writeFileSync(path, image.toPNG()); result.faultShot = path }
       } catch (error) { ordinary.error = recipientError(error) }
       finally {
-        await cleanupRecipientConsumer(ordinary, () => closeDialogControl(ordinaryModal), null, completion)
+        await cleanupRecipientConsumer(ordinary, () => fixture?.closeFixture(ordinaryModal), null, completion)
       }
       result.ordinaryError = ordinary.error
       result.ordinaryCleanupErrors = ordinary.cleanupErrors

@@ -6,10 +6,27 @@ import { modalMotion } from '../e2e/helpers/modalMotion'
 export const recipientLayoutProbe = String.raw`
   ${dialogReadiness}
   ${modalMotion}
+  const recipientModal = (name, prior) => {
+    const selector = '.modal[data-abele-fixture="' + name + '"]'
+    return [...(window.__e2eHost?.surfaces ?? document).querySelectorAll(selector)].find(modal => modal !== prior)
+  }
+  const openRecipientFixture = (name, api = window.__abeleTest) => {
+    let ownedClose, closing = false
+    const completion = api.openDialog(name, { onFixtureOpened: close => {
+      ownedClose = close
+      if (closing) close()
+    } })
+    return { completion, closeFixture: async modal => {
+      closing = true
+      if (ownedClose) ownedClose()
+      else await closeDialogControl(modal)
+      if (modal?.isConnected)
+        await waitForUi(() => !modal.isConnected, 'Recipient dialog did not close', dialogState)
+    } }
+  }
   const openRecipient = (name, prior, error) => waitForUi(() => {
     if (error()) throw error()
-    const modal = document.querySelector('.modal[data-abele-fixture="' + name + '"]')
-    return modal !== prior && modal
+    return recipientModal(name, prior)
   }, 'Recipient dialog did not open: ' + name, dialogState)
 
   const recipientError = error => String(error?.message ?? error)
@@ -47,6 +64,7 @@ export const recipientLayoutProbe = String.raw`
     }
   }
   const recipientActions = async modal => {
+    const doc = modal.ownerDocument, win = doc.defaultView ?? window
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     const name = el => ((el.className || el.tagName) + '').split(' ')[0].slice(0, 48)
     const body = modal.querySelector('.abele-modal__body'), footer = modal.querySelector('.abele-modal__footer')
@@ -75,16 +93,16 @@ export const recipientLayoutProbe = String.raw`
       const shadow = nums.length >= 4 ? Math.max(0, nums[2]) + Math.max(0, nums[3]) : 0
       const outline = cs.outlineStyle !== 'none' ? parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset || '0') : 0
       const reach = Math.max(shadow, outline), clipped = []
-      for (let el = button.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+      for (let el = button.parentElement; el && el !== doc.documentElement; el = el.parentElement) {
         const style = getComputedStyle(el), b = el.getBoundingClientRect()
         const top = b.top + el.clientTop, left = b.left + el.clientLeft
         if (style.overflowY !== 'visible' && Math.max(top - (r.top - reach), r.bottom + reach - (top + el.clientHeight)) > .5) clipped.push('vertical ' + name(el))
         if (style.overflowX !== 'visible' && Math.max(left - (r.left - reach), r.right + reach - (left + el.clientWidth)) > .5) clipped.push('horizontal ' + name(el))
       }
-      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+      const hit = doc.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
       const label = row.querySelector('.setting-item-name'), description = row.querySelector('.setting-item-description')
-      const result = { text: button.textContent.trim(), focused: document.activeElement === button,
-        reachable: !!hit && button.contains(hit), inViewport: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+      const result = { text: button.textContent.trim(), focused: doc.activeElement === button,
+        reachable: !!hit && button.contains(hit), inViewport: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= win.innerWidth && r.top >= 0 && r.bottom <= win.innerHeight,
         contextVisible: row === footer ? fullyVisible(footer.querySelector('p'), footer) : !!label && !!description && fullyVisible(label) && fullyVisible(description), clipped }
       button.blur(); return result
     }

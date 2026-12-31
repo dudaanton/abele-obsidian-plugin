@@ -20,8 +20,9 @@ export const securityDialogScript = (name: string, shot: string) => `(async () =
     local: ['abele-key-destinations-v1', 'abele-key-http-origins-v1'].map(key => app.loadLocalStorage(key)) })
   const beforeState = state()
   const name = ${JSON.stringify(name)}
-  const prior = document.querySelector('.modal[data-abele-fixture="' + name + '"]')
-  const completion = window.__abeleTest.openDialog(name)
+  const prior = recipientModal(name)
+  const fixture = openRecipientFixture(name)
+  const completion = fixture.completion
   let result, modal, openingError
   completion?.catch(error => { openingError = error })
   try {
@@ -58,7 +59,7 @@ export const securityDialogScript = (name: string, shot: string) => `(async () =
       outside, scrolled: body.scrollTop > 0, footerMoved: Math.abs(footer.getBoundingClientRect().top - before), shot: saved }
   } finally {
     const cleanup = { error: '', cleanupErrors: [] }
-    await cleanupRecipientConsumer(cleanup, () => closeDialogControl(modal), null, completion)
+    await cleanupRecipientConsumer(cleanup, () => fixture.closeFixture(modal), null, completion)
     if (cleanup.error) throw Error(cleanup.error)
   }
   result.restored = config.ai === originalAi && state() === beforeState

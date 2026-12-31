@@ -62,6 +62,7 @@ export interface DialogFixtureOptions {
   agentInherit?: boolean
   /** Inspect all synthetic recipient-row variants, without inheriting ambient rights. */
   recipientRows?: boolean
+  onFixtureOpened?: (close: () => void) => void
   agentsState?: import('./agentsFixture').AgentsFixtureState
   transferPayload?: import('@/transfer/types').TransferPayload
 }
@@ -843,6 +844,7 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
             resolve()
           }
         }
+        options?.onFixtureOpened?.(() => modal.close())
       })
     }),
   'key-destinations-new': () =>
@@ -873,16 +875,24 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
         }
       })
     }),
-  'saved-key-request': () =>
+  'saved-key-request': (options) =>
     destinationFixture('request', async () => {
-      const completion = approveScriptKeyRequest({
-        url: 'https://api.sample.example/data',
-        headers: { Authorization: '${abele_key:Sample key}' },
-      })
-      const modal = document.querySelector<HTMLElement>('.modal.abele-modal')
+      const controller = new AbortController()
+      options?.onFixtureOpened?.(() => controller.abort())
+      const doc = typeof activeDocument === 'undefined' ? document : activeDocument
+      const prior = new Set(doc.querySelectorAll('.modal.abele-modal'))
+      const completion = approveScriptKeyRequest(
+        {
+          url: 'https://api.sample.example/data',
+          headers: { Authorization: '${abele_key:Sample key}' },
+        },
+        controller.signal
+      )
+      const modal = [...doc.querySelectorAll<HTMLElement>('.modal.abele-modal')].find(
+        (element) => !prior.has(element)
+      )
       if (modal) modal.dataset.abeleFixture = 'saved-key-request'
       // Cancellation may outlive DOM removal while the production transaction rolls back.
-      // Await its real settlement before the fixture restores or another fixture opens.
       await completion.catch(() => {})
     }),
   confirm: () =>
