@@ -206,6 +206,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     measureAnimationWork,
     CALENDAR_TASK_INPUT,
     restoreGithubPhoneWorkspace,
+    observe: 'Promise.resolve({ items: [] })',
     isOwnedRecurrenceFixture,
     recurrenceFixtureMarker,
     FOLDER: 'Sample probe',

@@ -22,7 +22,6 @@ import {
   isObsidianRunning,
   phoneEntry,
   reloadApp,
-  runCli,
 } from './helpers/obsidianCli'
 import {
   PRELUDE as GITHUB_PRELUDE,
@@ -44,7 +43,6 @@ import {
   type SavedRootViews,
 } from './helpers/savedRootViews'
 import { restoreGithubPhoneWorkspace } from './helpers/githubPhoneCleanup'
-import { withNativeInput } from './helpers/nativeInput'
 
 targets('desktop', 'phone')
 
@@ -84,42 +82,40 @@ const PRELUDE = `
   }
 `
 
-const cdp = (method: string, params: object): void => {
-  runCli(['dev:cdp', `method=${method}`, `params=${JSON.stringify(params)}`], 30_000)
-}
-
-/**
- * A finger held at a point for `ms`, through the page's touch input; `during` runs while it is
- * still down. The Mac's Chromium makes a tap of the lift — with a mousedown that closes any menu —
- * where a phone would take the press as a long one and send nothing, so what the press opened is
- * read before the finger lifts.
- */
-const longPress = async <T>(
-  at: { x: number; y: number },
-  during: () => T,
-  ms = 900
-): Promise<T> => {
-  // A real finger: the menu a long press opens stays after the lift, as it does for a person.
+/** Observe the menu before lifting the simulated finger, which can dismiss it. */
+const longPress = async <T>(at: { x: number; y: number }, observe: string): Promise<T> => {
   if (onPhone()) {
     fingerHeld(at.x, at.y)
     await pause(300)
-    return during()
+    return evalAsync<T>(observe)
   }
-  return withNativeInput(async () => {
-    cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  return JSON.parse(
+    await evalLong(
+      `(async () => {
+    const owner = require('@electron/remote').getCurrentWebContents()
+    const cdp = owner.debugger
+    const attached = cdp.isAttached()
+    if (!attached) cdp.attach('1.3')
     try {
-      cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
-      await pause(ms)
-      // Observe the menu while the finger is still down, before the lift closes it.
-      return await during()
+      await cdp.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+      await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [${JSON.stringify(at)}] }, owner)
+      try {
+        await new Promise(resolve => setTimeout(resolve, 900))
+        return JSON.stringify(await (${observe}))
+      } finally {
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, owner)
+      }
     } finally {
       try {
-        cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await cdp.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false })
       } finally {
-        cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+        if (!attached) cdp.detach()
       }
     }
-  })
+  })()`,
+      30_000
+    )
+  ) as T
 }
 
 /** A phone's window is its screen: measured, never set. */
@@ -500,15 +496,16 @@ describe.skipIf(!available)('a pull request on a phone', () => {
     expect(prepared.select).toEqual({ line: 'text', gutter: 'none', title: 'text' })
 
     const menuAfter = (at: { x: number; y: number }) =>
-      longPress(at, () =>
-        evalAsync<{ items: string[] }>(`(async () => {
+      longPress<{ items: string[] }>(
+        at,
+        `(async () => {
           const menu = window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')
           const items = menu ? [...menu.querySelectorAll('.menu-item-title')].map((t) => t.textContent) : []
           // The lift's mousedown closes it; this is for when it does not.
           if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus()
           else if (menu) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
           return { items }
-        })()`)
+        })()`
       )
     expect((await menuAfter(prepared.name!)).items).toEqual([
       'Go to definition of startApp',

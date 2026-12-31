@@ -10,56 +10,59 @@ function gesture(failRelease = false) {
     source.indexOf("/** A phone's window")
   )
   const script = ts.transpile(snippet, { target: ts.ScriptTarget.ES2022 })
-  let held = false
   const calls: string[] = []
-  const withNativeInput = vi.fn(async (run: () => Promise<unknown>) => {
-    held = true
-    try {
-      return await run()
-    } finally {
-      held = false
-    }
-  })
-  const cdp = (_method: string, params: { type?: string; enabled?: boolean }) => {
-    expect(held, 'touch commands must own the native input lease').toBe(true)
-    calls.push(params.type ?? String(params.enabled))
-    if (failRelease && params.type === 'touchEnd') throw Error('sample release failure')
+  const debuggerApi = {
+    isAttached: () => false,
+    attach: () => calls.push('attach'),
+    detach: () => calls.push('detach'),
+    sendCommand: async (_method: string, params: { enabled: boolean }) => {
+      calls.push(String(params.enabled))
+    },
   }
-  const press = new Function(
-    'onPhone',
-    'cdp',
-    'pause',
-    'withNativeInput',
-    `${script}; return longPress`
-  )(
+  const owner = { debugger: debuggerApi }
+  const evalLong = vi.fn(async (program: string) =>
+    new Function('require', 'nativeInputCommand', 'setTimeout', 'observeMenu', 'return ' + program)(
+      () => ({ getCurrentWebContents: () => owner }),
+      async (api: unknown, _method: string, params: { type: string }, target: unknown) => {
+        expect(api).toBe(debuggerApi)
+        expect(target).toBe(owner)
+        calls.push(params.type)
+        if (failRelease && params.type === 'touchEnd') throw Error('sample release failure')
+      },
+      (callback: () => void) => callback(),
+      async () => {
+        expect(calls.at(-1)).toBe('touchStart')
+        calls.push('observation')
+        return 'observed'
+      }
+    )
+  )
+  const press = new Function('onPhone', 'evalLong', `${script}; return longPress`)(
     () => false,
-    cdp,
-    async () => {},
-    withNativeInput
-  ) as (at: { x: number; y: number }, during: () => unknown) => Promise<unknown>
-  return { press, calls, withNativeInput, held: () => held }
+    evalLong
+  ) as (at: { x: number; y: number }, observe: string) => Promise<unknown>
+  return { press, calls, evalLong }
 }
 
-it('owns the full desktop touch gesture and awaits its observation before releasing', async () => {
+it('dispatches and observes the desktop touch in one renderer evaluation', async () => {
   const probe = gesture()
-  await expect(
-    probe.press({ x: 10, y: 20 }, async () => {
-      expect(probe.held()).toBe(true)
-      await Promise.resolve()
-      expect(probe.calls).not.toContain('touchEnd')
-      return 'observed'
-    })
-  ).resolves.toBe('observed')
-  expect(probe.withNativeInput).toHaveBeenCalledOnce()
-  expect(probe.calls).toEqual(['true', 'touchStart', 'touchEnd', 'false'])
-  expect(probe.held()).toBe(false)
+  await expect(probe.press({ x: 10, y: 20 }, 'observeMenu()')).resolves.toBe('observed')
+  expect(probe.evalLong).toHaveBeenCalledOnce()
+  expect(probe.calls).toEqual([
+    'attach',
+    'true',
+    'touchStart',
+    'observation',
+    'touchEnd',
+    'false',
+    'detach',
+  ])
 })
 
 it('disables touch emulation and relinquishes ownership even when release fails', async () => {
   const probe = gesture(true)
-  await expect(probe.press({ x: 10, y: 20 }, () => 'observed')).rejects.toThrow(
+  await expect(probe.press({ x: 10, y: 20 }, 'observeMenu()')).rejects.toThrow(
     'sample release failure'
   )
-  expect(probe.calls.at(-1)).toBe('false')
-  expect(probe.held()).toBe(false)
+  expect(probe.calls.slice(-2)).toEqual(['false', 'detach'])
 })
