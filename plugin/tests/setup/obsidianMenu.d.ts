@@ -9,6 +9,10 @@ declare module 'obsidian' {
   interface MenuItem {
     checked: MockMenuItem['checked']
     handler: MockMenuItem['handler']
+    icon: MockMenuItem['icon']
+    isLabel: MockMenuItem['isLabel']
+    section: MockMenuItem['section']
+    warning: MockMenuItem['warning']
     title: MockMenuItem['title']
   }
 }

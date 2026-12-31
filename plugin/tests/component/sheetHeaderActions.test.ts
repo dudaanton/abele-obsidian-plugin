@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { Menu } from 'obsidian'
 import SheetHeaderActions from '@/components/obsidian/SheetHeaderActions.vue'
@@ -20,7 +20,9 @@ async function open(onAction: () => void = () => {}, focusTrigger = true) {
   const trigger = wrapper.get('button').element as HTMLButtonElement
   if (focusTrigger) trigger.focus()
   await wrapper.get('button').trigger('click')
-  menu = shown.mock.instances.at(-1)!
+  const instance = shown.mock.instances.at(-1)
+  assert(instance instanceof Menu)
+  menu = instance
   menu.unload = vi.fn()
   return trigger
 }
@@ -95,7 +97,9 @@ it('keeps unsectioned actions in their place instead of letting Obsidian move th
     },
   })
   await wrapper.get('button').trigger('click')
-  menu = shown.mock.instances.at(-1)!
+  const instance = shown.mock.instances.at(-1)
+  assert(instance instanceof Menu)
+  menu = instance
   menu.unload = vi.fn()
   const sections = (menu as unknown as { items: { section: string }[] }).items.map(
     (item) => item.section
