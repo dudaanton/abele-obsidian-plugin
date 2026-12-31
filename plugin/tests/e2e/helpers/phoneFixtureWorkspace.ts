@@ -122,7 +122,7 @@ export async function phoneWorkspaceBoundary(
 
   const sheets = () =>
     pages().flatMap((doc: Document) =>
-      [...doc.querySelectorAll<HTMLElement>('.modal')].filter(
+      Array.from(doc.querySelectorAll<HTMLElement>('.modal')).filter(
         (el) => el.isConnected && el.getClientRects().length
       )
     )
