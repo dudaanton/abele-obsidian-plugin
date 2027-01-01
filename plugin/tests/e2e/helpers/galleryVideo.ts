@@ -47,6 +47,13 @@ export async function proveGalleryVideo(
       )
       return
     }
+    if (req.url === '/viewer-picture.svg') {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+      res.end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="purple"/></svg>'
+      )
+      return
+    }
     if (req.url === '/picture.png') {
       res.writeHead(200, { 'Content-Type': 'image/png' })
       res.end(
@@ -190,7 +197,7 @@ export async function proveGalleryVideo(
         const layout = poster ? 'grid' : ${marked} ? 'slider' : 'masonry'
         const file = await app.vault.create(path, [
           '# Sample', '', '::abele-gallery{layout=' + layout + '}::', '![Sample](' + address + ')',
-          '![Picture](' + new URL('/picture.png', address).href + ')',
+          '![Picture](' + new URL(poster ? '/viewer-picture.svg' : '/picture.png', address).href + ')',
           ...(poster ? [
             '![Broken poster](' + address.replace('sample-poster.svg', 'missing-poster.png') + ')',
             '', '::abele-gallery{layout=masonry}::',
@@ -267,6 +274,44 @@ export async function proveGalleryVideo(
           )
           video.scrollIntoView({ block: 'nearest' })
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          const visible = element => {
+            const rect = element.getBoundingClientRect()
+            if (rect.width <= 0 || rect.height <= 0) return false
+            for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+              const style = getComputedStyle(ancestor)
+              const bounds = ancestor.getBoundingClientRect()
+              if (style.display !== 'contents' && style.display !== 'inline' &&
+                  (bounds.width <= 0 || bounds.height <= 0)) return false
+              if (style.display === 'none' || style.visibility !== 'visible' ||
+                  Number(style.opacity) === 0 || style.contentVisibility === 'hidden') return false
+            }
+            return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === element
+          }
+          await until('show the failed-poster player and its controls', () => broken.controls && visible(broken))
+          if (!${onPhone()}) {
+            const picture = video.closest('.abele-gallery').querySelector('img[alt="Picture"]')
+            await until('show the picture between the players', () => picture.complete && visible(picture))
+            const wc = require('@electron/remote').getCurrentWebContents()
+            for (const [element, name] of [[broken, 'failed-poster video'], [picture, 'middle picture']]) {
+              const rect = element.getBoundingClientRect()
+              const sample = await wc.capturePage({
+                x: Math.floor(rect.left + rect.width / 4),
+                y: Math.floor(rect.top + rect.height / 4),
+                width: Math.max(1, Math.floor(rect.width / 2)),
+                height: Math.max(1, Math.floor(rect.height / 4)),
+              })
+              const pixels = sample.toBitmap()
+              let hasColor = false
+              for (let i = 0; i + 3 < pixels.length; i += 4) {
+                if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) -
+                    Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 40) {
+                  hasColor = true
+                  break
+                }
+              }
+              if (!hasColor) throw new Error('No fixture color painted for ' + name)
+            }
+          }
           await capture('poster-grid')
           const masonry = await until('find the visible masonry gallery', () =>
             [...leaf.view.containerEl.querySelectorAll('.abele-gallery__masonry')].find(
@@ -352,7 +397,11 @@ export async function proveGalleryVideo(
           return current?.isConnected && (poster ? current.poster.endsWith('/sample-poster.svg') && current.paused : current.readyState >= 1) && current
         })
         if (!viewerVideo.isConnected) throw new Error('Viewer video detached before measurement: ' + diagnostic())
-        if (poster) await capture('poster-viewer')
+        if (poster) {
+          const title = viewer.closest('.modal')?.querySelector('.modal-title')?.textContent?.trim()
+          if (title !== new URL(address).pathname.split('/').pop()) throw new Error('Unexpected viewer title: ' + title)
+          await capture('poster-viewer')
+        }
         const frame = viewerVideo.closest('.abele-gallery-viewer__image-wrap').getBoundingClientRect()
         const box = viewerVideo.getBoundingClientRect()
         const frameSize = { width: frame.width, height: frame.height }

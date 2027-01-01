@@ -595,3 +595,17 @@ it('clears the previous ratio when a player is reused', async () => {
     vi.unstubAllGlobals()
   }
 })
+
+it.each([
+  [
+    'remote',
+    'https://media.example/sample%20clip.mp4?token=sample#video&poster=/poster.svg',
+    'sample clip.mp4',
+  ],
+  ['remote', 'https://media.example/e/sample/original#video&poster=poster', 'original'],
+  ['remote', 'https://media.example/?sample=/other#video&poster=/poster.svg', 'media.example'],
+  ['local', 'Media/sample%20clip#draft.mp4', 'sample%20clip#draft.mp4'],
+] as const)('uses the media name in the viewer title for a %s item', async (type, path, title) => {
+  const viewer = await open(undefined, [{ type, path, url: path, alt: 'Sample video' }])
+  expect(viewer.attributes('title')).toBe(title)
+})

@@ -22,6 +22,7 @@ import { Gallery } from '@/entities/Gallery'
 import { GlobalStore } from '@/stores/GlobalStore'
 import {
   findGalleryBlocks,
+  galleryItemName,
   galleryMedia,
   videoPlaybackUrl,
   reportGalleryMedia,
@@ -104,7 +105,8 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
         const videoLink = () => {
           const link = doc.createEl('a')
           link.href = address
-          link.textContent = entry.description || entry.path
+          link.textContent =
+            entry.description || (media ? galleryItemName(entry.path, entry.type) : entry.path)
           return link
         }
         if ((media?.kind ?? entry.mediaType) === 'video') {

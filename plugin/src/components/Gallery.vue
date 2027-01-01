@@ -98,7 +98,9 @@
             @media-result="(kind, loaded) => onRemoteMedia(image, kind, loaded)"
           />
         </template>
-        <span class="abele-gallery__edit-name" :title="image.path">{{ nameOf(image.path) }}</span>
+        <span class="abele-gallery__edit-name" :title="image.path">{{
+          galleryItemName(image.path, image.type)
+        }}</span>
         <template v-if="folderOf(image.path) || !image.url" #meta>
           <span v-if="!image.url" class="abele-gallery__edit-missing">{{
             t('screens.gallery.missing')
@@ -136,7 +138,9 @@
             class="abele-gallery__edit-description"
             :value="gallery.images[index].description"
             :placeholder="t('screens.gallery.caption')"
-            :aria-label="t('screens.gallery.captionFor', { name: nameOf(image.path) })"
+            :aria-label="
+              t('screens.gallery.captionFor', { name: galleryItemName(image.path, image.type) })
+            "
             spellcheck="true"
             @change="updateDescription(index, ($event.target as HTMLInputElement).value)"
           />
@@ -174,7 +178,7 @@
           decoding="async"
           role="button"
           tabindex="0"
-          :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
+          :aria-label="t('screens.gallery.open', { name: galleryItemName(image.path, image.type) })"
           @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
@@ -233,7 +237,9 @@
             decoding="async"
             role="button"
             tabindex="0"
-            :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
+            :aria-label="
+              t('screens.gallery.open', { name: galleryItemName(image.path, image.type) })
+            "
             @error="onPreviewError(index)"
             @click.stop.prevent="openViewer(index)"
             @keydown.enter.prevent="openViewer(index)"
@@ -296,7 +302,7 @@
           decoding="async"
           role="button"
           tabindex="0"
-          :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
+          :aria-label="t('screens.gallery.open', { name: galleryItemName(image.path, image.type) })"
           @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
@@ -363,6 +369,7 @@ import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
 import { t } from '@/i18n'
 import {
+  galleryItemName,
   galleryMedia,
   isMediaPath,
   reportGalleryMedia,
@@ -650,7 +657,6 @@ const resolvedImages = computed(() => {
   })
 })
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 const viewerOpen = ref(false)

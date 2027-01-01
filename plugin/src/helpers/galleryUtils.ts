@@ -24,6 +24,18 @@ export interface GalleryImageEntry {
   mediaType: MediaType
 }
 
+export function galleryItemName(path: string, type: GalleryImageEntry['type'] | 'node'): string {
+  let name = path.slice(path.lastIndexOf('/') + 1)
+  if (type !== 'remote' || !/^https?:\/\//i.test(path)) return name
+  try {
+    const url = new URL(path)
+    name = url.pathname.split('/').filter(Boolean).pop() || url.host
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
 const GALLERY_HEADER_REGEX = /^::abele-gallery(?:\{([^}]*)\})?::$/
 const WIKILINK_IMAGE_REGEX = /^!\[\[([^\]]+)\]\]$/
 const SIZE_REGEX = /^\s*\d+(?:x\d+)?\s*$/
@@ -76,12 +88,12 @@ export function parseImageLine(line: string): GalleryImageEntry | null {
 
   const mdMatch = trimmed.match(MARKDOWN_IMAGE_REGEX)
   if (mdMatch) {
-    const isRemote = /^https?:\/\//i.test(mdMatch[2])
+    const type = /^https?:\/\//i.test(mdMatch[2]) ? 'remote' : 'local'
     const description = mdMatch[1] || ''
     return {
-      type: isRemote ? 'remote' : 'local',
+      type,
       path: mdMatch[2],
-      alt: description || mdMatch[2],
+      alt: description || (type === 'remote' ? galleryItemName(mdMatch[2], type) : mdMatch[2]),
       description,
       raw: trimmed,
       mediaType: getMediaType(mdMatch[2]),

@@ -111,3 +111,12 @@ it.each([
     poster: poster ? base + poster : undefined,
   })
 })
+
+it('uses the remote filename as alt text only when the caption is empty', () => {
+  const path = 'https://media.example/sample%20clip.mp4?token=sample#poster=/still.jpg'
+  expect(parseImageLine(`![](${path})`)?.alt).toBe('sample clip.mp4')
+  expect(parseImageLine(`![Sample caption](${path})`)?.alt).toBe('Sample caption')
+  expect(parseImageLine('![](Media/sample%20clip#draft.mp4)')?.alt).toBe(
+    'Media/sample%20clip#draft.mp4'
+  )
+})

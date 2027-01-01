@@ -171,6 +171,7 @@ import { vaultUrl } from '@/helpers/vaultUrl'
 import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
 import {
+  galleryItemName,
   galleryMedia,
   remoteGalleryFileName,
   reportGalleryMedia,
@@ -244,11 +245,10 @@ const fileInfo = computed(() => {
 const title = computed(
   () =>
     fileInfo.value?.name ||
-    nameOf(currentImage.value.path) ||
+    galleryItemName(currentImage.value.path, currentImage.value.type) ||
     currentImage.value.alt ||
     t('screens.viewer.picture')
 )
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const facts = computed(() =>
   [
     props.images.length > 1 ? `${currentIndex.value + 1} / ${props.images.length}` : '',
