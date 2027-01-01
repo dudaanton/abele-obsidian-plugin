@@ -142,7 +142,7 @@
 
 <script setup lang="ts">
 import { viewWindow, viewDocument } from '@/helpers/viewDocument'
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 import { saidWords } from '@/i18n/saidWords'
@@ -151,7 +151,7 @@ import { displayLocale } from '@/i18n/screensText'
 import { useViewerImageSource } from '@/composables/useViewerImageSource'
 import { externalLinkPath, recordExternalOpening } from '@/sync/external/fileAccess'
 import { FileSystemAdapter, Menu, Notice, Platform, TFile } from 'obsidian'
-import { request as requestUrl } from '@/helpers/http'
+import { headerValue, request as requestUrl } from '@/helpers/http'
 import ObsidianIcon from './obsidian/Icon.vue'
 import ObsidianModal from './obsidian/Modal.vue'
 import { useViewerPanZoom } from '@/composables/useViewerPanZoom'
@@ -357,7 +357,13 @@ function next() {
   currentIndex.value = (currentIndex.value + 1) % props.images.length
 }
 
+let closed = false
+onBeforeUnmount(() => {
+  closed = true
+})
+
 function close() {
+  closed = true
   emit('close')
 }
 
@@ -368,39 +374,96 @@ function resolveFile(): TFile | null {
   return app.metadataCache.getFirstLinkpathDest(currentImage.value.path, props.galleryFilePath)
 }
 
+class PictureCopyError extends Error {}
+
 async function copyImage() {
+  const win = viewWindow(frame.value)
+  const src = displayUrl.value
+  const remote = currentImage.value.type === 'remote' && /^https?:\/\//i.test(src)
+  const png = copyPng(win, src, remote).catch((error: unknown) => {
+    if (error instanceof PictureCopyError) throw error
+    throw new PictureCopyError('Image preparation failed')
+  })
+  // The clipboard implementation can reject before it subscribes to the image promise.
+  void png.catch(() => {})
   try {
-    // `fetch`, not `requestUrl`: this URL is often an `app://` vault resource for a local
-    // image, which `requestUrl` does not serve. Named on `window` for the same reason the
-    // timers are — it is the window's own implementation that is wanted.
-    const response = await viewWindow(frame.value).fetch(displayUrl.value)
-    const blob = await response.blob()
-    const pngBlob = blob.type === 'image/png' ? blob : await convertToPng(displayUrl.value)
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
-    new Notice(t('screens.viewer.copied'))
-  } catch {
+    let item: ClipboardItem
+    try {
+      item = new win.ClipboardItem({ 'image/png': png })
+    } catch {
+      // Older implementations require the resolved Blob. The usual path starts the write
+      // before leaving the tap, as WebKit requires.
+      const blob = await png
+      item = new win.ClipboardItem({ 'image/png': blob })
+    }
+    await Promise.all([win.navigator.clipboard.write([item]), png])
+    if (!closed) new Notice(t('screens.viewer.copied'))
+  } catch (error) {
+    if (closed) return
+    console.debug(
+      'Gallery picture copy failed',
+      error instanceof PictureCopyError ? error.message : 'Clipboard write was rejected'
+    )
     new Notice(t('screens.viewer.copyFailed'))
   }
 }
 
-function convertToPng(src: string): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      const canvas = createEl('canvas')
+async function copyPng(
+  win: ReturnType<typeof viewWindow>,
+  src: string,
+  remote: boolean
+): Promise<Blob> {
+  let blob: Blob
+  if (remote) {
+    // The host can read the same image the viewer displays even when its server omits CORS.
+    const response = await requestUrl({ url: src, throw: false }).catch(() => {
+      throw new PictureCopyError('Image request failed')
+    })
+    if (response.status < 200 || response.status >= 300) {
+      throw new PictureCopyError(`Image request returned HTTP ${response.status}`)
+    }
+    const type =
+      headerValue(response.headers, 'content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+    if (type && type !== 'application/octet-stream' && !type.startsWith('image/')) {
+      throw new PictureCopyError('Response was not an image')
+    }
+    blob = new win.Blob([response.arrayBuffer], { type })
+  } else {
+    try {
+      blob = await (await win.fetch(src)).blob()
+    } catch {
+      throw new PictureCopyError('Image resource could not be read')
+    }
+    if (blob.type === 'image/png') return blob
+  }
+
+  const url = win.URL.createObjectURL(blob)
+  try {
+    const img = await loadImage(url, win).catch(() => {
+      throw new PictureCopyError('Image bytes could not be decoded')
+    })
+    if (blob.type === 'image/png') return blob
+    const canvas = win.createEl('canvas')
+    try {
       canvas.width = img.naturalWidth
       canvas.height = img.naturalHeight
-      canvas.getContext('2d').drawImage(img, 0, 0)
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png')
+      const context = canvas.getContext('2d')
+      if (!context) throw new PictureCopyError('Canvas context unavailable')
+      context.drawImage(img, 0, 0)
+      const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (!png) throw new PictureCopyError('PNG encoding failed')
+      return png
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
     }
-    img.onerror = reject
-    img.src = src
-  })
+  } finally {
+    win.URL.revokeObjectURL(url)
+  }
 }
 
 function copyPath() {
-  navigator.clipboard.writeText(currentImage.value.path)
+  void viewWindow(frame.value).navigator.clipboard.writeText(currentImage.value.path)
   new Notice(t('screens.viewer.pathCopied'))
 }
 
@@ -426,7 +489,7 @@ function openOnDisk() {
     }
   }
 
-  navigator.clipboard.writeText(currentImage.value.path)
+  void viewWindow(frame.value).navigator.clipboard.writeText(currentImage.value.path)
   new Notice(t('screens.viewer.pathCopiedNoFolder'))
 }
 
@@ -647,9 +710,9 @@ function showMoreMenu(e: MouseEvent) {
 
 // --- Helpers ---
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string, win = viewWindow(frame.value)): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const img = new Image()
+    const img = new win.Image()
     img.onload = () => resolve(img)
     img.onerror = reject
     img.src = src

@@ -1,3 +1,5 @@
+import { Notice } from 'obsidian'
+import { request } from '@/helpers/http'
 import { trackMigration } from '../helpers/migrateView'
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -7,6 +9,11 @@ import { buildFakeVault } from '../helpers/fakeVault'
 import { openImageInk } from '@/drawing/files'
 import type { ViewerImage } from '@/helpers/viewerImage'
 import { ShellModal } from '@/modal/ShellModal'
+
+vi.mock('@/helpers/http', async (original) => ({
+  ...(await original<typeof import('@/helpers/http')>()),
+  request: vi.fn(),
+}))
 
 vi.mock('@/drawing/files', () => ({ openImageInk: vi.fn() }))
 
@@ -31,6 +38,228 @@ async function open(isActive?: () => boolean, entries: ViewerImage[] = images, s
   await flushPromises()
   return wrapper
 }
+
+it('starts a promised clipboard write in the tap and retrieves remote PNG bytes without CORS', async () => {
+  const viewer = await open()
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof request>>>()
+  vi.mocked(request).mockReturnValueOnce(pending.promise)
+  const fetch = vi.fn().mockRejectedValue(new Error('CORS refused'))
+  const write = vi.fn(
+    async ([item]: Array<{ data: Record<string, Promise<Blob>> }>) => item.data['image/png']
+  )
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal(
+    'ClipboardItem',
+    class {
+      constructor(readonly data: Record<string, Promise<Blob>>) {}
+    }
+  )
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 3
+      naturalHeight = 2
+      onload?: () => void
+      set src(_url: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+  )
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+  try {
+    const bytes = new Uint8Array([137, 80, 78, 71]).buffer
+    const click = viewer.get('[aria-label="Copy the picture"]').trigger('click')
+    expect(write).toHaveBeenCalledOnce()
+    expect(vi.mocked(request)).toHaveBeenCalledWith({ url: images[0].url, throw: false })
+    pending.resolve({
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+      arrayBuffer: bytes,
+    } as Awaited<ReturnType<typeof request>>)
+    await click
+    const blob = await write.mock.results[0].value
+    expect(blob.type).toBe('image/png')
+    expect(await blob.arrayBuffer()).toEqual(bytes)
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    pending.resolve({ status: 500 } as Awaited<ReturnType<typeof request>>)
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['jpeg', 'webp', 'svg+xml', 'gif', 'html', 'broken', 'status'])(
+  'copies remote %s from received bytes or displays the failure notice',
+  async (format) => {
+    const viewer = await open()
+    Notice.shown.length = 0
+    const bytes = new Uint8Array([1, 2, 3]).buffer
+    vi.mocked(request).mockResolvedValueOnce({
+      status: format === 'status' ? 404 : 200,
+      headers: {
+        'Content-Type':
+          format === 'html' ? 'text/html' : format === 'broken' ? 'image/png' : `image/${format}`,
+      },
+      arrayBuffer: bytes,
+    } as Awaited<ReturnType<typeof request>>)
+    const contents = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:sample-copy')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const imageSources: string[] = []
+    const canvas = document.createElement('canvas')
+    const createElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((name: string) =>
+      name === 'canvas' ? canvas : createElement(name)
+    )
+    vi.spyOn(canvas, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
+    const png = new Blob(['sample PNG'], { type: 'image/png' })
+    vi.spyOn(canvas, 'toBlob').mockImplementation((done) => {
+      expect([canvas.width, canvas.height]).toEqual([3, 2])
+      done(png)
+    })
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 3
+        naturalHeight = 2
+        onload?: () => void
+        onerror?: () => void
+        set src(url: string) {
+          imageSources.push(url)
+          queueMicrotask(() => (format === 'broken' ? this.onerror?.() : this.onload?.()))
+        }
+      }
+    )
+    const saved: Blob[] = []
+    const restore = mockClipboard(async (blob) => {
+      saved.push(await blob)
+    })
+    try {
+      await viewer.get('[aria-label="Copy the picture"]').trigger('click')
+      await flushPromises()
+      if (['html', 'broken', 'status'].includes(format)) {
+        expect(saved).toEqual([])
+        expect(Notice.shown).toContain('Failed to copy image')
+      } else {
+        expect(saved).toEqual([png])
+        expect(imageSources).toEqual(['blob:sample-copy'])
+        expect(await (contents.mock.calls[0][0] as Blob).arrayBuffer()).toEqual(bytes)
+        expect([canvas.width, canvas.height]).toEqual([0, 0])
+      }
+      if (!['html', 'status'].includes(format)) {
+        expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:sample-copy')
+      }
+    } finally {
+      restore()
+    }
+  }
+)
+
+function mockClipboard(save: (blob: Blob | Promise<Blob>) => Promise<void>, legacy = false) {
+  vi.stubGlobal(
+    'ClipboardItem',
+    class {
+      constructor(readonly data: Record<string, Blob | Promise<Blob>>) {
+        if (legacy && !(data['image/png'] instanceof Blob)) throw new TypeError('Blob required')
+      }
+    }
+  )
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      write: ([item]: Array<{ data: Record<string, Blob | Promise<Blob>> }>) =>
+        save(item.data['image/png']),
+    },
+  })
+  return () => {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+    vi.unstubAllGlobals()
+  }
+}
+
+it.each([
+  ['local', 'app://sample.png'],
+  ['node', 'blob:sample-node'],
+  ['remote', 'data:image/png;base64,c2FtcGxl'],
+  ['remote', 'blob:sample-memory'],
+] as const)(
+  'copies %s %s using the resource URL and supports Blob-only clipboard items',
+  async (type, url) => {
+    const viewer = await open(undefined, [{ url, path: url, alt: '', type }])
+    const png = new Blob(['sample'], { type: 'image/png' })
+    const fetch = vi.fn(async () => ({ blob: async () => png }))
+    vi.stubGlobal('fetch', fetch)
+    vi.mocked(request).mockClear()
+    const save = vi.fn(async (value: Blob | Promise<Blob>) => {
+      expect(await value).toBe(png)
+    })
+    const restore = mockClipboard(save, true)
+    try {
+      await viewer.get('[aria-label="Copy the picture"]').trigger('click')
+      await flushPromises()
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(url)
+      expect(save).toHaveBeenCalledExactlyOnceWith(png)
+      expect(request).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  }
+)
+
+it('copies each pressed picture even after navigation and suppresses late notices after closing', async () => {
+  const viewer = await open()
+  Notice.shown.length = 0
+  const responses = images.map(() => Promise.withResolvers<Awaited<ReturnType<typeof request>>>())
+  for (const response of responses) vi.mocked(request).mockReturnValueOnce(response.promise)
+  vi.stubGlobal(
+    'Image',
+    class {
+      onload?: () => void
+      set src(_url: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+  )
+  const writes: Array<Promise<Blob>> = []
+  const restore = mockClipboard(async (blob) => {
+    const pending = Promise.resolve(blob)
+    writes.push(pending)
+    await pending
+  })
+  try {
+    const copy = () => viewer.get('[aria-label="Copy the picture"]').trigger('click')
+    await copy()
+    await viewer.get('.abele-gallery-viewer__nav--next').trigger('click')
+    await copy()
+    expect(writes).toHaveLength(2)
+    viewer.unmount()
+    wrapper = undefined
+    const bytes = new Uint8Array([1, 2]).buffer
+    responses[0].resolve({
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+      arrayBuffer: bytes,
+    } as Awaited<ReturnType<typeof request>>)
+    responses[1].resolve({ status: 404 } as Awaited<ReturnType<typeof request>>)
+    expect(await (await writes[0]).arrayBuffer()).toEqual(bytes)
+    await expect(writes[1]).rejects.toThrow('HTTP 404')
+    await flushPromises()
+    expect(
+      vi
+        .mocked(request)
+        .mock.calls.slice(-2)
+        .map(([options]) => options.url)
+    ).toEqual(images.map((image) => image.url))
+    expect(Notice.shown).toEqual([])
+  } finally {
+    for (const response of responses)
+      response.resolve({ status: 500 } as Awaited<ReturnType<typeof request>>)
+    restore()
+  }
+})
 
 it('preserves editor focus and ignores keys while the gallery leaf is inactive', async () => {
   const input = document.body.appendChild(document.createElement('input'))

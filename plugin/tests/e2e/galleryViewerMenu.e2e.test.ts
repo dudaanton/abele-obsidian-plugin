@@ -10,6 +10,7 @@
  * The note and picture live in `Gallery viewer e2e/` for the length of this file and are deleted
  * after it, so the fixture vault ends with nothing but `ScaleTest/` in it.
  */
+import { createServer } from 'node:http'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
@@ -65,10 +66,10 @@ const PRELUDE = `
     }
   }
   /** Opens the note in reading view and the viewer on its one picture. */
-  const openViewer = async () => {
+  const openViewer = async (path = ${JSON.stringify(NOTE)}) => {
     closeMenus()
     await closeViewer()
-    const file = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
+    const file = app.vault.getAbstractFileByPath(path)
     const leaf = app.workspace.getLeaf(false)
     await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'preview' }, active: true })
     app.workspace.revealLeaf(leaf)
@@ -203,6 +204,60 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
   await pause(1500)
 }
 
+async function expectRemoteCopy() {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+    response.end(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="73" height="41"><rect width="73" height="41" fill="#287e75"/></svg>'
+    )
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing fixture address')
+    const url = `http://127.0.0.1:${address.port}/sample.svg`
+    const result = evalAsync<{ width?: number; height?: number; png?: boolean }>(
+      `(async () => {
+        ${PRELUDE}
+        const path = ${JSON.stringify(DIR + '/remote-sample.md')}
+        const { clipboard } = require('electron')
+        const previousImage = clipboard.readImage()
+        const previousText = clipboard.readText()
+        const note = await app.vault.create(path, '::abele-gallery::\\n![](' + ${JSON.stringify(url)} + ')')
+        try {
+          const opened = await openViewer(path)
+          if (opened.error) return opened
+          clipboard.writeText('sample clipboard sentinel')
+          const host = require('@electron/remote').getCurrentWebContents()
+          await host.executeJavaScript(
+            ${JSON.stringify(`document.querySelector('.abele-gallery-viewer [aria-label="Copy the picture"]').click()`)},
+            true
+          )
+          const image = await until(() => {
+            const result = clipboard.readImage()
+            return result.isEmpty() ? null : result
+          }, 6000)
+          if (!image) return { error: 'Clipboard contained no image' }
+          const size = image.getSize()
+          return { ...size, png: image.toPNG().subarray(0, 8).toString('hex') === '89504e470d0a1a0a' }
+        } finally {
+          if (previousImage.isEmpty()) clipboard.writeText(previousText)
+          else clipboard.writeImage(previousImage)
+          await closeViewer()
+          await app.vault.delete(note, true)
+        }
+      })()`,
+      60_000
+    )
+    expect(result).toEqual({ width: 73, height: 41, png: true })
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
 describe.skipIf(!available)('menus in the picture viewer', () => {
   beforeAll(() => {
     useDomMenus()
@@ -259,6 +314,8 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     expectOnTop(moreMenu())
   })
 
+  it('copies a remote picture without CORS', expectRemoteCopy, 90_000)
+
   it('clips a long picture title before the close button', async () => {
     const size = windowSize()
     try {
@@ -288,6 +345,8 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     it('shows the "More" menu above the viewer', () => {
       expectOnTop(moreMenu())
     })
+
+    it('copies a remote picture without CORS', expectRemoteCopy, 90_000)
 
     it('clips a long picture title before the close button', () => expectTitleFits('phone'))
   })
