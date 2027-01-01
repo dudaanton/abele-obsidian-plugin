@@ -4,7 +4,7 @@
     class="abele-chat-tool-files"
     :class="{ 'abele-chat-tool-files_inline': inline }"
   >
-    <template v-for="(path, index) in paths" :key="index">
+    <template v-for="(path, index) in visiblePaths" :key="index">
       <span v-if="arrow && index === 1" class="abele-chat-tool-files__arrow">→</span>
       <span
         class="abele-chat-msg__tool-summary abele-chat-msg__tool-link"
@@ -22,11 +22,14 @@
         }}</span
       >
     </template>
+    <span v-if="hiddenCount" class="abele-chat-tool-files__more">+{{ hiddenCount }}</span>
   </span>
 </template>
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import type { ChatMessage } from '@/ai/types'
+import { webAddress } from '@/ai/toolWebPage'
+import { openExternal } from '@/helpers/openExternal'
 import { toolFilePaths } from '@/ai/toolFiles'
 import { openVaultFile } from '@/ai/openChat'
 import { Keymap, Notice } from 'obsidian'
@@ -43,6 +46,10 @@ const props = defineProps<{
   resourceOpener?: (path: string) => void
 }>()
 const paths = computed(() => props.paths ?? toolFilePaths(props.message))
+const visiblePaths = computed(() =>
+  props.inline && props.compact ? paths.value.slice(0, 3) : paths.value
+)
+const hiddenCount = computed(() => paths.value.length - visiblePaths.value.length)
 const codeOpener = inject(NODE_CODE_LINK_OPENER, undefined)
 const displayPath = (path: string) => resolveHostCodeLink(path)?.path ?? path
 const unavailable = computed(
@@ -52,10 +59,16 @@ const unavailable = computed(
     props.message.toolName?.startsWith('node_')
 )
 function cannotOpen(path: string) {
+  if (webAddress(path)) return false
   if (resolveHostCodeLink(path)) return !codeOpener?.canOpen?.(path)
   return unavailable.value || !!props.message.toolName?.startsWith('host_')
 }
 function open(path: string, event?: MouseEvent) {
+  const address = webAddress(path)
+  if (address) {
+    openExternal(address.href, '_blank', 'noopener')
+    return
+  }
   if (isNodeCodeLink(path) && resolveHostCodeLink(path)) {
     if (codeOpener?.canOpen?.(path)) codeOpener(path)
     else new Notice(t('streamB.nodeUnavailable.14c28f'))
@@ -93,6 +106,10 @@ function open(path: string, event?: MouseEvent) {
     white-space: normal;
     overflow: visible;
   }
+}
+.abele-chat-tool-files__more {
+  flex: none;
+  color: var(--text-muted);
 }
 .abele-chat-tool-files_inline {
   flex: 1 1 auto;

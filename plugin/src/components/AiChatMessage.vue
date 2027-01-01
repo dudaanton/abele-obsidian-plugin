@@ -106,6 +106,11 @@
             v-if="toolFilePath && !hostReview?.file"
             :message="message"
             :inline="compactToolDetails"
+            :compact="
+              Object.entries(message.toolParams ?? {}).some(([key, value]) =>
+                toolPathArgument(message.toolName, key, value)
+              )
+            "
             :resource-opener="resourceOpener"
           />
           <span v-else-if="toolSummary && !hostReview?.file" class="abele-chat-msg__tool-summary">{{
@@ -525,6 +530,7 @@ import AiReplyOriginalDialog from './AiReplyOriginalDialog.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as Refusal } from '@/ai/tools/node/accessRefusal'
 import ChatToolImage from './chat/ChatToolImage.vue'
+import { toolPathArgument } from '@/ai/toolFiles'
 import ChatToolFiles from './chat/ChatToolFiles.vue'
 import AiChatMessageDetails from './AiChatMessageDetails.vue'
 import AiChatMessageInterceptor from './AiChatMessageInterceptor.vue'

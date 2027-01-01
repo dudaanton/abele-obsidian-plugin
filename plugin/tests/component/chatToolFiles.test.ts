@@ -507,3 +507,43 @@ it('persists the executed node identity and opens only that remote place', async
     vi.restoreAllMocks()
   }
 })
+
+it('links image sources and folds the fourth source into the count', () => {
+  useVault([])
+  const message = call({
+    toolName: 'edit_image',
+    toolParams: {
+      source: ['Images/Blue sky.png', 'Images/Hill.webp', 'Images/Lake.png', 'Images/Tree.png'],
+    },
+  })
+  const folded = mount(ChatToolRun, { props: { id: 'pictures', calls: [message], open: false } })
+  expect(folded.findAll('[role="link"]').map((link) => link.text())).toEqual([
+    'Blue sky.png',
+    'Hill.webp',
+    'Lake.png',
+  ])
+  expect(folded.text()).toContain('+1')
+  folded.unmount()
+  const expanded = mount(AiChatMessage, { props: { message } })
+  expect(expanded.findAll('[role="link"]')).toHaveLength(4)
+  expanded.unmount()
+})
+
+it.each([
+  ['', []],
+  ['["Images/Pine ridge.png", "Images/Riv', []],
+  ['["Images/Pine ridge.png"]', ['Images/Pine ridge.png']],
+  [[], []],
+  [
+    ['Images/Pine ridge.png', 'https://example.test/river.webp'],
+    ['Images/Pine ridge.png', 'https://example.test/river.webp'],
+  ],
+])('renders only complete file targets for %j', (source, paths) => {
+  useVault([])
+  const message = call({ toolName: 'edit_image', toolParams: { source } })
+  expect(toolFilePaths(message)).toEqual(paths)
+  const view = mount(AiChatMessage, { props: { message } })
+  expect(view.findAll('[role="link"]').map((link) => link.attributes('title'))).toEqual(paths)
+  expect(view.text()).not.toContain('["')
+  view.unmount()
+})

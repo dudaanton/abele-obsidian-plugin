@@ -1,7 +1,7 @@
 import { PRIVATE_FIELD, webAddress } from './toolWebPage'
 import type { ChatMessage } from './types'
 import { t } from '@/i18n'
-import { extractResultPath, toolFilePaths } from './toolFiles'
+import { extractResultPath, toolFilePaths, toolPathArgument } from './toolFiles'
 import { saidWords } from '@/i18n/saidWords'
 import { diffLineCounts } from '@/components/diffModel'
 import { isRequestCredentialHeader } from '@/secrets/credentialHeaders'
@@ -263,7 +263,10 @@ export function foldedToolLine(message: ChatMessage) {
       (countLabel ? Number(countLabel) : resultHead === 'No files found.' ? 0 : undefined)
     if (typeof count === 'number') detail = t('chat.toolMatches', { count })
   } else {
-    if (!name.startsWith('mcp__'))
+    if (
+      !name.startsWith('mcp__') ||
+      Object.entries(p).some(([key, value]) => toolPathArgument(name, key, value))
+    )
       paths = toolFilePaths({
         toolName: message.toolName,
         toolParams: p,
@@ -303,7 +306,9 @@ export function foldedToolLine(message: ChatMessage) {
         shortText(toolSummary({ ...message, toolResult: undefined })) ||
         Object.entries(p)
           .flatMap(([key, value]) =>
-            PRIVATE_FIELD.test(key) || key === 'url' ? [] : [shortText(value)]
+            PRIVATE_FIELD.test(key) || key === 'url' || toolPathArgument(name, key, value)
+              ? []
+              : [shortText(value)]
           )
           .find(Boolean) ||
         ''

@@ -129,6 +129,25 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         links()[links().length-1].scrollIntoView({block:'end'});await shot('expanded-multi-file')
         let reopened=folded,reopenedGeometry=geometry
         if(!node){await session.save();chatFile=session.currentChatFile.value;await chats.closeTab(tab);await chats.openChatFile(chatFile);session=chats.getSessionByFile(chatFile.path);tab=session.id;await until(()=>links().length===paths.length);reopened=links().map(el=>el.textContent);reopenedGeometry=singleGeometry();await shot('reopened')}
+        if(!node){
+          const source=['Images/Cloud study.png','Images/Pine ridge.webp','Images/River bend.png','Images/Evening sky.jpg','Images/Stone bridge.png']
+          for(const [index,state] of ['running','done','failed'].entries()){
+            const id='picture-'+state
+            session.appendChatMessage({id,role:'tool-call',timestamp:40+index*2,content:'',toolName:'edit_image',
+              toolParams:{source,prompt:'Adjust the contrast'},toolStatus:state==='failed'?'rejected':'approved',
+              toolResult:state==='running'?undefined:state==='failed'?'Image unavailable':'Sample picture saved'})
+            session.appendChatMessage({id:id+'-answer',role:'assistant',timestamp:41+index*2,content:'Sample picture operation.'})
+            session.updateVisibleMessages()
+            const run=await until(()=>[...root().querySelectorAll('[data-run-ids]')].find(el=>el.dataset.runIds===id))
+            const heading=run.querySelector('.tree-item-self')
+            heading.scrollIntoView({block:'center'})
+            await until(()=>run.textContent.includes('+2'))
+            await shot('pictures-'+state+'-folded')
+            heading.click()
+            await until(()=>run.querySelectorAll('.abele-chat-run__calls .abele-chat-tool-files [role="link"]').length===5)
+            await shot('pictures-'+state+'-expanded')
+          }
+        }
         return JSON.stringify({paths,expandedPaths,folded,expanded,reopened,opened,geometry,reopenedGeometry,foldedClipped,expandedClipped,cramped,squeezed,cutNames})
       } finally {
         if(node)for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.view.getState().target?.registrationId===pairing.registration)leaf.detach()

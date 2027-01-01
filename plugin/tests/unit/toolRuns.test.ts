@@ -1,3 +1,5 @@
+import { hostToolDefinitions } from '@/ai/tools/node/hostContract'
+import { codeToolDescriptions } from '@/ai/tools'
 import { indexChatNavigation } from '@/ai/chatNavigationIndex'
 import { attachHostRunControl, attachHostRunObservation } from '@/ai/tools/node/hostRunControls'
 import { computed } from 'vue'
@@ -309,4 +311,22 @@ it('keeps a recent live row beside an older waiting row', () => {
   attachHostRunControl(live, { startedAt: 1, stop: async () => {} })
   const finished = Array.from({ length: 2 }, () => call('read', { toolResult: 'done' }))
   expect(foldedCalls([waiting, live, ...finished])).toEqual([waiting, live, ...finished])
+})
+
+it('counts drawings and image edits independently', () => {
+  expect(runSummary([call('generate_image'), call('edit_image'), call('edit_image')])).toBe(
+    'Drew a picture · Edited a picture 2'
+  )
+})
+
+it('classifies every built-in tool and the dynamic script tool family', () => {
+  const names = [
+    ...new Set([
+      ...Object.keys(codeToolDescriptions()),
+      ...hostToolDefinitions(true).map((tool) => tool.name),
+      ...hostToolDefinitions(false).map((tool) => tool.name),
+      'script_sample_report',
+    ]),
+  ].sort()
+  expect(Object.fromEntries(names.map((name) => [name, toolKind(name)]))).toMatchSnapshot()
 })

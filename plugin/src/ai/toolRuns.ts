@@ -9,6 +9,11 @@ import type { ChatMessage } from './types'
 import { hasHostRunControl } from './tools/node/hostRunControls'
 /** What a tool does, in the words and glyph a run of the agent's work is told by. */
 export type ToolKind =
+  | 'drawPicture'
+  | 'editPicture'
+  | 'download'
+  | 'capture'
+  | 'show'
   | 'start'
   | 'search'
   | 'read'
@@ -21,10 +26,36 @@ export type ToolKind =
   | 'other'
 
 const KINDS: [RegExp, ToolKind][] = [
+  [/(^|__)generate_image$/, 'drawPicture'],
+  [/(^|__)edit_image$/, 'editPicture'],
+  [/(^|__)(download_image|download_file)$/, 'download'],
+  [/(^|__)(screenshot|take_screenshot)$/, 'capture'],
+  [
+    /(^|__)(open|open_(?:file|view|note|calendar)|present|navigate(?:_[a-z_]+)?|(?:book|github|forge)_open)$/,
+    'show',
+  ],
+  [
+    /(^|__)(remember|lint_fix|create_script|cp|node_cp|zip|book_bookmark|book_highlight|canvas_export|canvas_import_excalidraw|canvas_layout|http_import|set_file_trigger|trace_mark|trace_note|trace_point_add|node_commit|node_git_commit|node_git_integrate)$/,
+    'write',
+  ],
+  [
+    /(^|__)(forget|node_rm|book_highlight_remove|node_worktree_remove|trace_point_remove)$/,
+    'delete',
+  ],
+  [/(^|__)(node_mv)$/, 'move'],
+  [
+    /(^|__)((?:node|host)_ls|places|workspace|node_nodes|node_folders|node_tree|geocode)$/,
+    'search',
+  ],
+  [
+    /(^|__)(chart_docs|template_docs|script_api_docs|(?:github|forge)_(?:file|commits|pr_files)|node_(?:file|blame|changes|commits|compare|command_status|delegation_status|delegations|git_blame|git_branches|git_diff|git_log|git_status)|host_command_status|book_contents|book_highlights|look_at_drawing|look_at_canvas|current_location|trace_runs|xlsx_sheets)$/,
+    'read',
+  ],
   // A node tool that starts another session or a worker; its name may carry its server's prefix.
   [/(^|__)start_(session|worker)$/, 'start'],
   [/(^|__)rename_chat$/, 'renameChat'],
   [/^(script_|eval_js$|manage_background_tasks$)|command|bash|shell|exec/i, 'run'],
+  [/(^|_)(delete|remove|trash)(_|$)/i, 'delete'],
   [/move|rename|^mv(_|$)/i, 'move'],
   [/delete|remove|trash|^rm(_|$)/i, 'delete'],
   [/search|grep|find|glob|query|list|^ls$/i, 'search'],
@@ -39,6 +70,11 @@ export function toolKind(name: string | undefined): ToolKind {
 }
 
 export const KIND_ICON: Record<ToolKind, string> = {
+  drawPicture: 'image-plus',
+  editPicture: 'image',
+  download: 'download',
+  capture: 'camera',
+  show: 'panel-top',
   start: 'bot',
   search: 'search',
   read: 'file-text',
@@ -52,6 +88,31 @@ export const KIND_ICON: Record<ToolKind, string> = {
 }
 
 const KIND_WORDS = {
+  drawPicture: [
+    'streamB.runSummary.drawPicture.done',
+    'streamB.runSummary.drawPicture.running',
+    'streamB.runSummary.drawPicture.waiting',
+  ],
+  editPicture: [
+    'streamB.runSummary.editPicture.done',
+    'streamB.runSummary.editPicture.running',
+    'streamB.runSummary.editPicture.waiting',
+  ],
+  download: [
+    'streamB.runSummary.download.done',
+    'streamB.runSummary.download.running',
+    'streamB.runSummary.download.waiting',
+  ],
+  capture: [
+    'streamB.runSummary.capture.done',
+    'streamB.runSummary.capture.running',
+    'streamB.runSummary.capture.waiting',
+  ],
+  show: [
+    'streamB.runSummary.show.done',
+    'streamB.runSummary.show.running',
+    'streamB.runSummary.show.waiting',
+  ],
   renameChat: [
     'streamB.runSummary.renameChat.done',
     'streamB.runSummary.renameChat.running',
@@ -128,7 +189,7 @@ export function callLabel(call: ChatMessage): string {
     return runSummary([call])
   const kind = toolKind(call.toolName)
   const state = callState(call)
-  const script = call.toolName?.startsWith('script_')
+  const script = kind === 'run' && call.toolName?.startsWith('script_')
   if (script && !toolPurpose(call.toolParams)) return readableToolName(call.toolName?.slice(7))
   if ((!script && state === 'failed') || kind === 'other') return readableToolName(call.toolName)
   if (/(^|_)(list|ls)(_|$)/i.test(call.toolName ?? '')) return readableToolName(call.toolName)

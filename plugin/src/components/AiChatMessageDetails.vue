@@ -113,9 +113,9 @@
     >
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </Disclosure>
-    <div v-else-if="message.toolParams" class="abele-chat-msg__detail-row">
+    <div v-else-if="Object.keys(detailParams).length" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.params.7ffdd4') }}</span>
-      <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
+      <pre data-find-part="params">{{ toolParamsText(detailParams) }}</pre>
     </div>
     <div v-if="runResult && (!runOutput || !runControl)" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
@@ -145,6 +145,7 @@ import Icon from './obsidian/Icon.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import Button from './obsidian/Button.vue'
 import type { ChatMessage } from '@/ai/types'
+import { toolPathArgument } from '@/ai/toolFiles'
 import { toolParamsText, toolResultText } from '@/ai/toolLine'
 import { computed, ref, watchEffect } from 'vue'
 import {
@@ -154,6 +155,14 @@ import {
   nodeCommandOutput,
 } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
+
+const detailParams = computed(() =>
+  Object.fromEntries(
+    Object.entries(props.message.toolParams ?? {}).filter(
+      ([key, value]) => !toolPathArgument(props.message.toolName, key, value)
+    )
+  )
+)
 
 const props = withDefaults(
   defineProps<{

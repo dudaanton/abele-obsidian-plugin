@@ -5637,5 +5637,50 @@
   },
   "streamB.replyCutOffByAnError.e5a9d3": {
     "englishHash": "81680629596031277c28fb05a51ebf0b0c47dc4174c9d4f62e7475fa65af92df"
+  },
+  "streamB.runSummary.drawPicture.done": {
+    "englishHash": "0cb68ae13a32aa5479b1132f45d23c2b2bdc4cdf518148dc9d2e6df6d47b6b1a"
+  },
+  "streamB.runSummary.drawPicture.running": {
+    "englishHash": "cfd400f5123eab6a59e6c79c63a37076862eb8778a2a9e9af3214cedad847f2e"
+  },
+  "streamB.runSummary.drawPicture.waiting": {
+    "englishHash": "5736ac04bd44d12bcb38f9d35ff87485fb3717f154105782ac8585946aa367c9"
+  },
+  "streamB.runSummary.editPicture.done": {
+    "englishHash": "f293445be20e8a73795e253e2e07d1377394b7d705a73e4e21db7d4ac182e043"
+  },
+  "streamB.runSummary.editPicture.running": {
+    "englishHash": "18d3148565773e8138ff51d54dbe8cf2d0a48cb43eb9db2e457947f8f55d844a"
+  },
+  "streamB.runSummary.editPicture.waiting": {
+    "englishHash": "4d413d80f3b19b540280720928def7a72213f5370acffe7ce892433d252004b2"
+  },
+  "streamB.runSummary.download.done": {
+    "englishHash": "a9b2894fa8d4b2cc3c88d212f82e8c9e15d563aff1ee57e8538bdda8436911a6"
+  },
+  "streamB.runSummary.download.running": {
+    "englishHash": "affa8e0334111ac022e7c12a7a84369e6a74071b8b2b260910a84024e09a9a24"
+  },
+  "streamB.runSummary.download.waiting": {
+    "englishHash": "c31bb84eceda3249b30fccffcbc20fba8e014ba01f21cf16e0e818f285d0e1b9"
+  },
+  "streamB.runSummary.capture.done": {
+    "englishHash": "59689de03432500fa041a45b4f1b9d4bcd88161360cb106b9f972260f0069c7d"
+  },
+  "streamB.runSummary.capture.running": {
+    "englishHash": "be3edf4a52a64206bbc98feb27ee3808dffc8b1e5959afadd9ddb00644ef07f1"
+  },
+  "streamB.runSummary.capture.waiting": {
+    "englishHash": "d3677397efc8d682bc84589a9347548c8a9284393f9c52b4c2e43d9e1db94828"
+  },
+  "streamB.runSummary.show.done": {
+    "englishHash": "8dacb48f13b18972df3f60783f6703e94b0beb939bf04bc5bbfab4e4b4f9a19e"
+  },
+  "streamB.runSummary.show.running": {
+    "englishHash": "1dad4bd97e9970760d1658f0101c24a59a47c557a039f6987f3c89f1de1f883b"
+  },
+  "streamB.runSummary.show.waiting": {
+    "englishHash": "bd994ea4d790fd394704447c247b0bacb977d489477dcceb6ad20192ff462c0a"
   }
 }
