@@ -32,8 +32,9 @@ const scratch = root + '/Sample workload.md', workloadTask = root + '/Sample wor
 const notes = Array.from({ length: 150 }, (_, i) => folder + '/Sample task ' + i + '.md')
 const file = name => app.vault.getAbstractFileByPath(name)
 const fm = name => file(name) && app.metadataCache.getFileCache(file(name))?.frontmatter
-const body = label => "---\ntype: task\nlabels:\n  - " + label +
-  "\ngroups:\n  - '[[" + group.slice(0, -3) + "]]'\nsample-hook: pending\n---\nSample task\n"
+// The first line repeats the file name: a task is renamed after its first line otherwise.
+const body = (label, name) => "---\ntype: task\nlabels:\n  - " + label +
+  "\ngroups:\n  - '[[" + group.slice(0, -3) + "]]'\nsample-hook: pending\n---\n" + name.split('/').pop().slice(0, -3) + "\n"
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const wait = async (label, condition, ms = 15000) => {
   const end = performance.now() + ms
@@ -112,10 +113,10 @@ try {
 
   await app.vault.create(group, '# Sample group\n')
   await app.vault.create(scratch, 'Sample workload\n')
-  await app.vault.create(workloadTask, body('sample-work-a'))
+  await app.vault.create(workloadTask, body('sample-work-a', workloadTask))
   for (const name of notes) {
     evalSignal.throwIfAborted()
-    await app.vault.create(name, body('sample-base'))
+    await app.vault.create(name, body('sample-base', name))
   }
   await wait('task frontmatter', () => notes.every(name => fm(name)?.labels?.[0] === 'sample-base'))
   const oldLeaf = app.workspace.activeLeaf
@@ -263,7 +264,7 @@ try {
   for (let number = 1; number <= 3; number++) {
     const label = 'sample-burst-' + number, start = performance.now()
     calls = []; failures = 0; lastRun = start
-    const writes = await Promise.allSettled(notes.map(name => fs.writeFile(path.join(base, name), body(label))))
+    const writes = await Promise.allSettled(notes.map(name => fs.writeFile(path.join(base, name), body(label, name))))
     const writeMs = performance.now() - start
     const rejected = writes.filter(result => result.status === 'rejected')
     if (rejected.length) throw new AggregateError(rejected.map(result => result.reason), 'External task writes')
