@@ -315,7 +315,7 @@ it('keeps a recent live row beside an older waiting row', () => {
 
 it('counts drawings and image edits independently', () => {
   expect(runSummary([call('generate_image'), call('edit_image'), call('edit_image')])).toBe(
-    'Drew a picture · Edited a picture 2'
+    'Picture created · Picture edited 2'
   )
 })
 
