@@ -22,7 +22,8 @@ if (event.changed.includes('labels')) {
 
 const probe = String.raw`
 const T = window.__abeleTest
-const config = T.AbeleConfig.getInstance(), service = T.AutomationService.getInstance()
+const config = T.AbeleConfig.getInstance()
+let service = T.AutomationService.getInstance()
 const runs = T.ScriptRuns.getInstance(), chats = T.ChatService.getInstance()
 const fs = require('node:fs/promises'), path = require('node:path')
 const root = 'Sample automation ' + crypto.randomUUID(), folder = root + '/Tasks'
@@ -103,6 +104,9 @@ try {
     await app.vault.create(scriptsFolder + '/' + name, source)
   await enableScriptFixture(scriptsFolder)
   await T.ScriptService.getInstance().refreshForReview()
+  // Turning scripts on starts automations only after the script index is ready.
+  await wait('automation service start', () => T.AutomationService.getInstance().app === app)
+  service = T.AutomationService.getInstance()
   for (const [name, source] of Object.entries(sources))
     await approveScriptFixture(scriptsFolder + '/' + name, source)
 
@@ -167,7 +171,7 @@ try {
     folders: [folder], property: 'labels', value: '', scriptName: name,
     params: {}, throttleSeconds: 0, includeExternal: true
   })))
-  if (!service.listening) throw Error('Automation service did not start')
+  await wait('automation listener', () => service.listening)
   const installed = methods()
 
   const debug = require('@electron/remote').getCurrentWebContents().debugger
