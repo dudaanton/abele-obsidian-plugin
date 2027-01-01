@@ -206,7 +206,6 @@
     "tests/e2e/formKeyboard.e2e.test.ts",
     "tests/e2e/gallery.e2e.test.ts",
     "tests/e2e/galleryEditing.e2e.test.ts",
-    "tests/e2e/galleryViewerMenu.e2e.test.ts",
     "tests/e2e/geolocation.e2e.test.ts",
     "tests/e2e/githubAgentConnections.e2e.test.ts",
     "tests/e2e/githubBlame.e2e.test.ts",
