@@ -1,3 +1,4 @@
+import { pictureCallMessages } from './pictureCallMessages'
 import { createFixtureTab } from './phoneFixtureWorkspace'
 import { expect } from 'vitest'
 import { evalLong } from './obsidianCli'
@@ -28,7 +29,7 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         await evalLong(`(async () => {
       const T=window.__abeleTest, chats=T.ChatService.getInstance(), prior=chats.activeTabId.value
       const wait=ms=>new Promise(r=>setTimeout(r,ms))
-      const until=async fn=>{for(let i=0;i<120;i++){const v=fn();if(v)return v;await wait(50)}throw Error('File links did not render')}
+      const until=async(fn,expected,actual)=>{for(let i=0;i<120;i++){const v=fn();if(v)return v;await wait(50)}throw Error('Waited for '+expected+'; observed '+JSON.stringify(actual()))}
       const owned=(${createFixtureTab})(app.workspace, 'split');let tab,session,chatFile,restoreMeasuredLayout
       const node=${node}, paths=['Sample/read.md','Sample/written.md','Sample/created.md','Sample/'+('long-folder/').repeat(12)+'missing.md']
       const messages=paths.map((path,i)=>({id:'sample-file-'+i,role:'tool-call',timestamp:i+1,content:'',toolName:['read','write','create','read'][i],toolParams:{path,description:'A description instead of a path'},toolStatus:i===3?'rejected':'approved',toolResult:i===3?'File not found':'Sample raw result'}))
@@ -54,13 +55,16 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         presenter.binding={value:{project_id:pairing.project,target:{kind:'worktree',worktree_id:target.worktree_id}}}
       }
       const openedFile=path=>app.workspace.getLeavesOfType('abele-node-file').find(leaf=>leaf.view.getState().target?.registrationId===pairing?.registration&&leaf.view.getState().path===path)
-      const follow=async(path,activate)=>{activate();const leaf=await until(()=>openedFile(path.replace(/:\\d+(?:-\\d+)?$/,''))).catch(error=>{throw Error("Could not open "+path+": "+JSON.stringify({
-        error:String(error), leaves:app.workspace.getLeavesOfType("abele-node-file").map(one=>{
+      const follow=async(path,activate)=>{activate();const leaf=await until(()=>openedFile(path.replace(/:\\d+(?:-\\d+)?$/,'')), 'node file '+path, ()=>({
+        leaves:app.workspace.getLeavesOfType("abele-node-file").map(one=>{
           const state=one.view.getState();return {kind:state.kind,path:state.path,registrationId:state.target?.registrationId,hostFile:state.hostFile}
         })
-      }))});opened.push(path);leaf.detach();await app.workspace.revealLeaf(owned)}
+      }));opened.push(path);leaf.detach();await app.workspace.revealLeaf(owned)}
       const root=()=>owned.view.containerEl
       const links=()=>[...root().querySelectorAll('.abele-chat-tool-files [role="link"]')].filter(el=>el.getBoundingClientRect().width)
+      const linkTitles=()=>links().map(el=>el.title)
+      const runRows=()=>[...root().querySelectorAll('[data-run-ids]')]
+      const runIds=()=>runRows().map(el=>el.dataset.runIds)
       const shot=async state=>{await wait(150);require('fs').writeFileSync(${JSON.stringify(shots + '/')}+(node?'node-':'chat-')+${JSON.stringify(phone ? 'phone-' : 'desktop-')}+state+'.png',(await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())}
       try {
         restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
@@ -70,21 +74,17 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         if(node){tab=presenter.id;chats.nodeSessions.set(tab,presenter);chats.tabOrder.value=[...chats.tabOrder.value,tab];chats.activeTabId.value=tab}
         else {tab=chats.createTab();session=chats.getSession(tab);await session.addUserNote('Sample file operations');for(const message of messages)session.appendChatMessage(message);session.updateVisibleMessages()}
         await owned.setViewState({type:'abele-ai-sidebar-view',active:true})
-        try { await until(()=>links().length===paths.length) } catch (error) {
-          throw Error(String(error)+': '+JSON.stringify({expected:paths,actual:links().map(el=>({path:el.title,text:el.textContent})),
-            active:chats.activeTabId.value,session:root().querySelector('.abele-node-chat')?.dataset.sessionId,
-            runs:[...root().querySelectorAll('[data-run-ids]')].map(el=>({ids:el.dataset.runIds,open:el.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')}))}))
-        }
+        await until(()=>links().length===paths.length, 'initial folded links '+JSON.stringify(paths), linkTitles)
         if(node){
           const citation=path=>[...root().querySelectorAll("a[data-node-resource]")]
             .find(a=>a.isConnected&&a.getAttribute("data-node-resource")===path)
           for(const path of ["src/sample.ts:3-7","src/other.ts:9"]){
             // Revealing the chat after closing a file can replace its rendered Markdown.
             // Resolve the anchor again, as a person tapping the newly shown chat would.
-            const link=await until(()=>citation(path))
+            const link=await until(()=>citation(path), 'citation '+path, ()=>root().querySelectorAll('a[data-node-resource]').length)
             await follow(path,()=>link.click())
           }
-          const first=await until(()=>citation("src/sample.ts:3-7"))
+          const first=await until(()=>citation("src/sample.ts:3-7"), 'citation after returning to chat', ()=>root().querySelectorAll('a[data-node-resource]').length)
           first.scrollIntoView({block:"center"})
           await shot("code-citations")
         }
@@ -113,7 +113,7 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         links()[links().length-1].scrollIntoView({block:'end'});await shot('folded-multi-file')
         if(node)await follow(paths[0],()=>links()[0].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})))
         root().querySelectorAll('.abele-chat-run > .tree-item-self').forEach(el=>el.click())
-        await until(()=>root().querySelector('.abele-chat-run__calls .abele-chat-tool-files'))
+        await until(()=>root().querySelector('.abele-chat-run__calls .abele-chat-tool-files'), 'expanded file links', linkTitles)
         const expanded=links().map(el=>el.textContent)
         const expandedClipped=clipped()
         const cramped=links().filter(el=>el.textContent.length>80&&el.getBoundingClientRect().width<80).map(el=>el.textContent)
@@ -128,23 +128,26 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         await shot('expanded-long-missing')
         links()[links().length-1].scrollIntoView({block:'end'});await shot('expanded-multi-file')
         let reopened=folded,reopenedGeometry=geometry
-        if(!node){await session.save();chatFile=session.currentChatFile.value;await chats.closeTab(tab);await chats.openChatFile(chatFile);session=chats.getSessionByFile(chatFile.path);tab=session.id;await until(()=>links().length===paths.length);reopened=links().map(el=>el.textContent);reopenedGeometry=singleGeometry();await shot('reopened')}
+        if(!node){await session.save();chatFile=session.currentChatFile.value;await chats.closeTab(tab);await chats.openChatFile(chatFile);session=chats.getSessionByFile(chatFile.path);tab=session.id;await until(()=>links().length===paths.length, 'reopened folded links '+JSON.stringify(paths), linkTitles);reopened=links().map(el=>el.textContent);reopenedGeometry=singleGeometry();await shot('reopened')}
         if(!node){
           const source=['Images/Cloud study.png','Images/Pine ridge.webp','Images/River bend.png','Images/Evening sky.jpg','Images/Stone bridge.png']
           for(const [index,state] of ['running','done','failed'].entries()){
             const id='picture-'+state
-            session.appendChatMessage({id,role:'tool-call',timestamp:40+index*2,content:'',toolName:'edit_image',
-              toolParams:{source,prompt:'Adjust the contrast'},toolStatus:state==='failed'?'rejected':'approved',
-              toolResult:state==='running'?undefined:state==='failed'?'Image unavailable':'Sample picture saved'})
-            session.appendChatMessage({id:id+'-answer',role:'assistant',timestamp:41+index*2,content:'Sample picture operation.'})
+            for(const message of (${pictureCallMessages.toString()})(state,source,index))session.appendChatMessage(message)
             session.updateVisibleMessages()
-            const run=await until(()=>[...root().querySelectorAll('[data-run-ids]')].find(el=>el.dataset.runIds===id))
-            const heading=run.querySelector('.tree-item-self')
+            const pictureRow=()=>runRows().find(el=>el.dataset.runIds===id)
+            const heading=await until(()=>pictureRow()?.querySelector('.tree-item-self'), 'standalone heading for '+id, runIds)
             heading.scrollIntoView({block:'center'})
-            await until(()=>run.textContent.includes('+2'))
+            const foldedFiles=()=>pictureRow()?.querySelector('.abele-tool-preview .abele-chat-tool-files')
+            const expandedFiles=()=>pictureRow()?.querySelector('.abele-chat-run__calls .abele-chat-tool-files')
+            const titles=el=>[...el?.querySelectorAll('[role="link"]')??[]].map(link=>link.title)
+            const more=()=>foldedFiles()?.querySelector('.abele-chat-tool-files__more')?.textContent
+            await until(()=>titles(foldedFiles()).length===3&&more()==='+2',
+              'three folded links and +2 for '+id, ()=>({links:titles(foldedFiles()),more:more(),runs:runIds()}))
             await shot('pictures-'+state+'-folded')
             heading.click()
-            await until(()=>run.querySelectorAll('.abele-chat-run__calls .abele-chat-tool-files [role="link"]').length===5)
+            await until(()=>titles(expandedFiles()).length===5, 'five expanded links for '+id,
+              ()=>({links:titles(expandedFiles()),folded:titles(foldedFiles()),runs:runIds()}))
             await shot('pictures-'+state+'-expanded')
           }
         }

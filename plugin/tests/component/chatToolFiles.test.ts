@@ -1,3 +1,5 @@
+import { h } from 'vue'
+import { pictureCallMessages } from '../e2e/helpers/pictureCallMessages'
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import ChatToolRun from '@/components/ChatToolRun.vue'
@@ -546,4 +548,30 @@ it.each([
   expect(view.findAll('[role="link"]').map((link) => link.attributes('title'))).toEqual(paths)
   expect(view.text()).not.toContain('["')
   view.unmount()
+})
+
+it('renders an isolated five-picture run with three folded links and five expanded links', async () => {
+  useVault([])
+  const source = ['Cloud.png', 'Pine.webp', 'River.png', 'Sky.jpg', 'Bridge.png']
+  const messages = pictureCallMessages('running', source, 0)
+  const block = toolRuns
+    .chatBlocks([call(), ...messages])
+    .find((item) => item.kind === 'run' && item.id === 'picture-running')
+  if (block?.kind !== 'run') throw new Error('Expected a standalone picture run after a tool call')
+  const view = mount(ChatToolRun, {
+    props: { id: block.id, calls: block.calls, open: false },
+    slots: { default: () => h(AiChatMessage, { message: block.calls[0] }) },
+  })
+  try {
+    expect(view.get('[data-run-ids="picture-running"]').findAll('[role="link"]')).toHaveLength(3)
+    expect(view.get('.abele-chat-tool-files__more').text()).toBe('+2')
+    await view.get('.tree-item-self').trigger('click')
+    expect(view.emitted('update:open')).toEqual([[true]])
+    await view.setProps({ open: true })
+    expect(
+      view.get('[data-run-ids="picture-running"] .abele-chat-run__calls').findAll('[role="link"]')
+    ).toHaveLength(5)
+  } finally {
+    view.unmount()
+  }
 })
