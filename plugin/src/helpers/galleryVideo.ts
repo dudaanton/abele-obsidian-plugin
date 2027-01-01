@@ -11,7 +11,13 @@ const cleanup = new WeakMap<HTMLVideoElement, () => void>()
 function setSource(video: HTMLVideoElement, { value, oldValue }: DirectiveBinding<VideoSource>) {
   if (oldValue?.src === value.src && oldValue?.poster === value.poster && oldValue) return
   cleanup.get(video)?.()
+  const clearPosterRatio = () => {
+    video.removeAttribute('data-gallery-poster')
+    video.style.removeProperty('--abele-gallery-poster-ratio')
+  }
+
   video.removeAttribute('poster')
+  clearPosterRatio()
 
   const { src, poster } = value
   const plainPlayer = () => {
@@ -25,6 +31,7 @@ function setSource(video: HTMLVideoElement, { value, oldValue }: DirectiveBindin
     return
   }
 
+  video.setAttribute('data-gallery-poster', '')
   video.preload = 'none'
   video.setAttribute('src', src)
   let observer: IntersectionObserver | undefined
@@ -34,9 +41,16 @@ function setSource(video: HTMLVideoElement, { value, oldValue }: DirectiveBindin
     observer?.disconnect()
     image = video.ownerDocument.win.createEl('img')
     image.onload = () => {
+      if (image?.naturalWidth && image.naturalHeight) {
+        video.style.setProperty(
+          '--abele-gallery-poster-ratio',
+          `${image.naturalWidth} / ${image.naturalHeight}`
+        )
+      }
       if (!video.played.length && video.paused) video.setAttribute('poster', poster)
     }
     image.onerror = () => {
+      clearPosterRatio()
       console.debug('Gallery video poster failed to load')
       if (!video.played.length && video.paused) plainPlayer()
     }

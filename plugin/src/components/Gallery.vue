@@ -156,7 +156,6 @@
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
           v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
-          :data-gallery-poster="image.poster ? '' : undefined"
           class="abele-gallery__image"
           controls
           playsinline
@@ -216,7 +215,6 @@
             v-if="image.url && !image.broken && image.mediaType === 'video'"
             :key="'video:' + image.path"
             v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
-            :data-gallery-poster="image.poster ? '' : undefined"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
             playsinline
@@ -280,7 +278,6 @@
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
           v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
-          :data-gallery-poster="image.poster ? '' : undefined"
           class="abele-gallery__image"
           controls
           playsinline

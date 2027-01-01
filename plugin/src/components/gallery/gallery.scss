@@ -280,10 +280,10 @@ img.abele-gallery__image {
   object-fit: contain;
 }
 
-// Keep the player box independent of both intrinsic aspect ratios.
+// Keep the poster ratio through playback, with a placeholder while it loads.
 .abele-gallery__masonry video[data-gallery-poster],
 .abele-gallery__grid--column video[data-gallery-poster] {
   display: block;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--abele-gallery-poster-ratio, 16 / 9);
   object-fit: contain;
 }

@@ -1,3 +1,5 @@
+import { defineComponent, h, withDirectives } from 'vue'
+import { vGalleryVideo } from '@/helpers/galleryVideo'
 import { Notice } from 'obsidian'
 import { request } from '@/helpers/http'
 import { trackMigration } from '../helpers/migrateView'
@@ -509,7 +511,15 @@ it.each(['load', 'error'])('defers the poster and handles its %s event', async (
     expect(video.attributes('src')).toBe(src)
     expect(video.attributes('preload')).toBe('none')
     expect(video.attributes('poster')).toBeUndefined()
+    const player = video.element as HTMLVideoElement
+    const ratio = () => player.style.getPropertyValue('--abele-gallery-poster-ratio')
+    expect(video.attributes()).toHaveProperty('data-gallery-poster')
+    expect(ratio()).toBe('')
     const image = document.createElement('img')
+    Object.defineProperties(image, {
+      naturalWidth: { value: 90 },
+      naturalHeight: { value: 160 },
+    })
     const createElement = vi.spyOn(document, 'createElement').mockReturnValueOnce(image)
     try {
       enter()
@@ -520,15 +530,68 @@ it.each(['load', 'error'])('defers the poster and handles its %s event', async (
     }
     if (event === 'load') {
       expect(video.attributes('poster')).toBe(image.src)
+      expect(ratio()).toBe('90 / 160')
+      await video.trigger('loadedmetadata')
+      expect(ratio()).toBe('90 / 160')
       expect(video.attributes('src')).toBe(src)
     } else {
       expect(video.attributes('poster')).toBeUndefined()
+      expect(video.attributes()).not.toHaveProperty('data-gallery-poster')
+      expect(ratio()).toBe('')
       expect(video.attributes('src')).toBe(src + '#t=0.001')
       expect(video.attributes('preload')).toBe('metadata')
       expect(debug).toHaveBeenCalledWith('Gallery video poster failed to load')
     }
   } finally {
     debug.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('clears the previous ratio when a player is reused', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  try {
+    const player = defineComponent({
+      props: { poster: String },
+      setup(props) {
+        return () =>
+          withDirectives(h('video'), [
+            [
+              vGalleryVideo,
+              {
+                src: 'https://media.example/sample.mp4',
+                poster: props.poster,
+              },
+            ],
+          ])
+      },
+    })
+    const image = document.createElement('img')
+    Object.defineProperties(image, {
+      naturalWidth: { value: 160 },
+      naturalHeight: { value: 90 },
+    })
+    wrapper = mount(player)
+    const video = wrapper.get('video').element
+    const ratio = () => video.style.getPropertyValue('--abele-gallery-poster-ratio')
+    const createElement = vi.spyOn(document, 'createElement').mockReturnValueOnce(image)
+    try {
+      await wrapper.setProps({ poster: 'https://media.example/first.jpg' })
+    } finally {
+      createElement.mockRestore()
+    }
+    image.dispatchEvent(new Event('load'))
+    expect(ratio()).toBe('160 / 90')
+    await wrapper.setProps({ poster: 'https://media.example/next.jpg' })
+    expect(wrapper.get('video').element).toBe(video)
+    expect(video.hasAttribute('data-gallery-poster')).toBe(true)
+    expect(ratio()).toBe('')
+    image.dispatchEvent(new Event('load'))
+    expect(ratio()).toBe('')
+    await wrapper.setProps({ poster: undefined })
+    expect(video.hasAttribute('data-gallery-poster')).toBe(false)
+    expect(ratio()).toBe('')
+  } finally {
     vi.unstubAllGlobals()
   }
 })

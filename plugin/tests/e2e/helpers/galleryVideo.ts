@@ -16,6 +16,9 @@ export async function proveGalleryVideo(
   poster = false
 ) {
   const clip = readFileSync(new URL('../../fixtures/video/sample-clip.mp4', import.meta.url))
+  const portraitClip = poster
+    ? readFileSync(new URL('../../fixtures/video/sample-portrait.mp4', import.meta.url))
+    : clip
   let imageReleased = false
   let earlyVideo = false
   // A new listener may get a port that WebKit previously used for another fixture.
@@ -34,10 +37,13 @@ export async function proveGalleryVideo(
       res.writeHead(404).end()
       return
     }
-    if (req.url === '/sample-poster.svg') {
+    if (req.url === '/sample-poster.svg' || req.url === '/portrait-poster.svg') {
+      const portrait = req.url === '/portrait-poster.svg'
+      const width = portrait ? 90 : 160
+      const height = portrait ? 160 : 90
       res.writeHead(200, { 'Content-Type': 'image/svg+xml' })
       res.end(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gold"/></svg>'
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${portrait ? 'teal' : 'gold'}"/></svg>`
       )
       return
     }
@@ -56,7 +62,8 @@ export async function proveGalleryVideo(
       res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
       return
     }
-    if (req.url !== mediaPath) {
+    const isPortrait = poster && req.url === mediaPath + '/portrait'
+    if (req.url !== mediaPath && !isPortrait) {
       res.end('ready')
       return
     }
@@ -87,18 +94,19 @@ export async function proveGalleryVideo(
       videoRequests++
       earlyVideo ||= !marked && !imageReleased
     }
+    const bytes = isPortrait ? portraitClip : clip
     const start = range ? Number(range[1]) : 0
-    const end = range?.[2] ? Math.min(Number(range[2]), clip.length - 1) : clip.length - 1
+    const end = range?.[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1
     if (start > end) {
-      res.writeHead(416, { 'Content-Range': 'bytes */' + clip.length }).end()
+      res.writeHead(416, { 'Content-Range': 'bytes */' + bytes.length }).end()
       return
     }
     res.setHeader('Content-Type', 'video/mp4')
     res.setHeader('Accept-Ranges', 'bytes')
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Length', end - start + 1)
-    if (range) res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${clip.length}` })
-    res.end(clip.subarray(start, end + 1))
+    if (range) res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` })
+    res.end(bytes.subarray(start, end + 1))
   })
   let stop: (() => Promise<void>) | undefined
   try {
@@ -183,7 +191,12 @@ export async function proveGalleryVideo(
         const file = await app.vault.create(path, [
           '# Sample', '', '::abele-gallery{layout=' + layout + '}::', '![Sample](' + address + ')',
           '![Picture](' + new URL('/picture.png', address).href + ')',
-          ...(poster ? ['![Broken poster](' + address.replace('sample-poster.svg', 'missing-poster.png') + ')'] : []),
+          ...(poster ? [
+            '![Broken poster](' + address.replace('sample-poster.svg', 'missing-poster.png') + ')',
+            '', '::abele-gallery{layout=masonry}::',
+            '![Portrait](' + address.replace('#video', '/portrait#video').replace('sample-poster.svg', 'portrait-poster.svg') + ')',
+            '![Landscape](' + address + ')',
+          ] : []),
         ].join('\n'))
         leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
@@ -250,11 +263,32 @@ export async function proveGalleryVideo(
           const broken = video.closest('.abele-gallery').querySelector('[data-gallery-index="2"] video')
           broken.scrollIntoView({ block: 'nearest' })
           await until('decode a first frame after the poster request fails', () =>
-            !broken.poster && broken.src.endsWith('#t=0.001') && broken.readyState >= 2
+            !broken.poster && !broken.hasAttribute('data-gallery-poster') && broken.src.endsWith('#t=0.001') && broken.readyState >= 2
           )
           video.scrollIntoView({ block: 'nearest' })
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
           await capture('poster-grid')
+          const masonry = await until('find the visible masonry gallery', () =>
+            [...leaf.view.containerEl.querySelectorAll('.abele-gallery__masonry')].find(
+              element => element.getClientRects().length && element.querySelectorAll('video').length === 2
+            )
+          )
+          masonry.scrollIntoView({ block: 'center' })
+          const [portrait, landscape] = masonry.querySelectorAll('video')
+          const ratio = player => player.offsetWidth / player.offsetHeight
+          await until('size both players to their posters', () =>
+            Math.abs(ratio(portrait) - 9 / 16) < 0.02 &&
+            Math.abs(ratio(landscape) - 16 / 9) < 0.02 &&
+            Math.abs(portrait.getBoundingClientRect().left - landscape.getBoundingClientRect().left) > 10
+          )
+          await capture('poster-masonry')
+          const originalSize = size(portrait)
+          await portrait.play()
+          portrait.pause()
+          const playbackSize = size(portrait)
+          if (originalSize.width !== playbackSize.width || originalSize.height !== playbackSize.height)
+            throw new Error('Portrait player resized when video metadata arrived')
+          video.scrollIntoView({ block: 'nearest' })
         }
         const initialTime = video.currentTime
         const slide = video.closest('[data-gallery-index]')
