@@ -15,6 +15,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
@@ -211,15 +212,16 @@ async function expectRemoteCopy() {
       '<svg xmlns="http://www.w3.org/2000/svg" width="73" height="41"><rect width="73" height="41" fill="#287e75"/></svg>'
     )
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', resolve)
-  })
   try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', resolve)
+    })
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Missing fixture address')
     const url = `http://127.0.0.1:${address.port}/sample.svg`
-    const result = evalAsync<{ width?: number; height?: number; png?: boolean }>(
+    // evalLong starts a renderer job and yields between polls, so this server can answer it.
+    const raw = await evalLong(
       `(async () => {
         ${PRELUDE}
         const path = ${JSON.stringify(DIR + '/remote-sample.md')}
@@ -230,6 +232,14 @@ async function expectRemoteCopy() {
         try {
           const opened = await openViewer(path)
           if (opened.error) return opened
+          const fetchError = await window.fetch(${JSON.stringify(url)}, {
+            mode: "cors", cache: "no-store", signal: AbortSignal.timeout(5000),
+          }).then(() => null, error => error)
+          if (fetchError?.name !== "TypeError") {
+            return { error: fetchError
+              ? "Page fetch failed without a CORS-style rejection: " + String(fetchError)
+              : "Page fetch unexpectedly accepted the no-CORS response" }
+          }
           clipboard.writeText('sample clipboard sentinel')
           const host = require('@electron/remote').getCurrentWebContents()
           await host.executeJavaScript(
@@ -244,17 +254,29 @@ async function expectRemoteCopy() {
           const size = image.getSize()
           return { ...size, png: image.toPNG().subarray(0, 8).toString('hex') === '89504e470d0a1a0a' }
         } finally {
-          if (previousImage.isEmpty()) clipboard.writeText(previousText)
-          else clipboard.writeImage(previousImage)
-          await closeViewer()
-          await app.vault.delete(note, true)
+          try {
+            if (previousImage.isEmpty()) clipboard.writeText(previousText)
+            else clipboard.writeImage(previousImage)
+          } finally {
+            try {
+              await closeViewer()
+            } finally {
+              await app.vault.delete(note, true)
+            }
+          }
         }
       })()`,
       60_000
     )
-    expect(result).toEqual({ width: 73, height: 41, png: true })
+    const result = JSON.parse(raw) as {
+      width?: number
+      height?: number
+      png?: boolean
+      error?: string
+    }
+    expect(result, result.error).toEqual({ width: 73, height: 41, png: true })
   } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()))
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 }
 
