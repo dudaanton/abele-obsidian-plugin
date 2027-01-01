@@ -145,7 +145,7 @@ import Icon from './obsidian/Icon.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import Button from './obsidian/Button.vue'
 import type { ChatMessage } from '@/ai/types'
-import { toolPathArgument } from '@/ai/toolFiles'
+import { completeToolPathArgument } from '@/ai/toolFiles'
 import { toolParamsText, toolResultText } from '@/ai/toolLine'
 import { computed, ref, watchEffect } from 'vue'
 import {
@@ -159,7 +159,7 @@ import TreeItem from './obsidian/TreeItem.vue'
 const detailParams = computed(() =>
   Object.fromEntries(
     Object.entries(props.message.toolParams ?? {}).filter(
-      ([key, value]) => !toolPathArgument(props.message.toolName, key, value)
+      ([key, value]) => !completeToolPathArgument(props.message.toolName, key, value)
     )
   )
 )

@@ -268,12 +268,14 @@
       <div v-for="(val, key) in params" :key="key" class="abele-tool-approval__param">
         <span class="abele-tool-approval__param-key">{{ key }}</span>
         <ChatToolFiles
-          v-if="toolPathArgument(message.toolName, key, val)"
+          v-if="argumentPaths[key]"
           :message="message"
-          :paths="toolPathArgument(message.toolName, key, val)"
-          compact
+          :paths="argumentPaths[key]"
+          exact-labels
         />
-        <span v-else>{{ typeof val === 'string' ? val : JSON.stringify(val) }}</span>
+        <span v-else class="abele-tool-approval__param-value">{{
+          typeof val === 'string' ? val : JSON.stringify(val)
+        }}</span>
       </div>
     </template>
 
@@ -432,7 +434,7 @@ import DocumentPreview from './toolApproval/DocumentPreview.vue'
 import NodeFilePreview from './toolApproval/NodeFilePreview.vue'
 import NodePromptBody from './toolApproval/NodePromptBody.vue'
 import ChatToolFiles from './chat/ChatToolFiles.vue'
-import { toolPathArgument } from '@/ai/toolFiles'
+import { completeToolPathArgument } from '@/ai/toolFiles'
 import { ref, computed, onUnmounted, watch } from 'vue'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
@@ -623,14 +625,18 @@ const {
   answer,
 })
 
+const argumentPaths = computed(() =>
+  Object.fromEntries(
+    Object.entries(params.value).map(([key, value]) => [
+      key,
+      completeToolPathArgument(props.message.toolName, key, value),
+    ])
+  )
+)
+
 /** A request of one plain value, a command or a path: shown as that value, in code. */
 const soleParam = computed(() => {
-  if (
-    Object.entries(params.value).some(([key, value]) =>
-      toolPathArgument(props.message.toolName, key, value)
-    )
-  )
-    return null
+  if (Object.values(argumentPaths.value).some(Boolean)) return null
   const values = Object.values(params.value)
   return values.length === 1 && typeof values[0] === 'string' ? values[0] : null
 })
@@ -1052,6 +1058,10 @@ code[data-manager-command] {
       content: ':';
     }
   }
+}
+
+.abele-tool-approval__param-value {
+  white-space: pre-wrap;
 }
 
 .abele-tool-approval__keys {

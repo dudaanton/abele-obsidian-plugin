@@ -2,7 +2,10 @@
   <span
     v-if="paths.length"
     class="abele-chat-tool-files"
-    :class="{ 'abele-chat-tool-files_inline': inline }"
+    :class="{
+      'abele-chat-tool-files_inline': inline,
+      'abele-chat-tool-files_exact': exactLabels,
+    }"
   >
     <template v-for="(path, index) in visiblePaths" :key="index">
       <span v-if="arrow && index === 1" class="abele-chat-tool-files__arrow">→</span>
@@ -41,6 +44,7 @@ const props = defineProps<{
   message: ChatMessage
   paths?: string[]
   compact?: boolean
+  exactLabels?: boolean
   inline?: boolean
   arrow?: boolean
   resourceOpener?: (path: string) => void
@@ -51,7 +55,8 @@ const visiblePaths = computed(() =>
 )
 const hiddenCount = computed(() => paths.value.length - visiblePaths.value.length)
 const codeOpener = inject(NODE_CODE_LINK_OPENER, undefined)
-const displayPath = (path: string) => resolveHostCodeLink(path)?.path ?? path
+const displayPath = (path: string) =>
+  props.exactLabels ? path : (resolveHostCodeLink(path)?.path ?? path)
 const unavailable = computed(
   () =>
     !props.resourceOpener &&
@@ -110,6 +115,9 @@ function open(path: string, event?: MouseEvent) {
 .abele-chat-tool-files__more {
   flex: none;
   color: var(--text-muted);
+}
+.abele-chat-tool-files_exact > .abele-chat-msg__tool-link {
+  white-space: pre-wrap;
 }
 .abele-chat-tool-files_inline {
   flex: 1 1 auto;

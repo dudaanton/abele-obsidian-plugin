@@ -21,6 +21,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { allowSecretOrigin } from '@/ai/tools/secretUtils'
 import { initializeDestinations } from '@/secrets/destinations'
+import { hostCodeLink } from '@/node/hostCodeLink'
 import type { FakeApp } from '../helpers/fakeVault'
 import {
   ALWAYS_TOOL,
@@ -735,4 +736,50 @@ it('shows a changed listener revision before a second approval', () => {
   expect(wrapper.text()).toContain('script changed')
   expect(wrapper.text()).not.toContain('sample-revision')
   wrapper.unmount()
+})
+
+it.each([
+  { tool: 'mcp__sample__read', key: 'paths', value: ['First/report.md', 'Second/report.md'] },
+  {
+    tool: 'edit_image',
+    key: 'source',
+    value: '["Images/sample.png","https://example.test/sample.png"]',
+  },
+])('shows complete approval links for $tool', ({ tool, key, value }) => {
+  const view = approval(tool, { [key]: value })
+  try {
+    expect(view.findAll('[role="link"]').map((link) => link.text())).toEqual(
+      typeof value === 'string' ? JSON.parse(value) : value
+    )
+  } finally {
+    view.unmount()
+  }
+})
+
+it.each([
+  { value: ['https://example.test/<sample>'] },
+  { value: ['Sample/report.md', 2] },
+  { value: '["Sample/report.md"' },
+  { value: [] },
+  { value: ['Sample/report.md', 'Sample/report.md'] },
+  { value: ['Sample/report.md', ' '] },
+  { value: { path: 'Sample/report.md' } },
+])('shows the original approval argument for $value', ({ value }) => {
+  const view = approval('edit_image', { source: value })
+  try {
+    expect(view.findAll('[role="link"]')).toHaveLength(0)
+    expect(view.text()).toContain(typeof value === 'string' ? value : JSON.stringify(value))
+  } finally {
+    view.unmount()
+  }
+})
+
+it('preserves host link text in the key-value approval preview', () => {
+  const path = hostCodeLink({ node: 'sample-node', path: '/sample/report.md' })
+  const view = approval('mcp__sample__read', { file_paths: [path], description: 'Read report' })
+  try {
+    expect(view.get('[role="link"]').text()).toBe(path)
+  } finally {
+    view.unmount()
+  }
 })

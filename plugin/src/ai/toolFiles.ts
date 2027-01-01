@@ -9,11 +9,11 @@ export function extractResultPath(result?: string): string {
 }
 
 /** Fields with a file-list contract, including the legacy JSON-encoded image argument. */
-export function toolPathArgument(
+function pathArgumentEntries(
   name: string | undefined,
   key: string,
   value: unknown
-): string[] | undefined {
+): unknown[] | undefined {
   const imageSource = /(^|__)edit_image$/.test(name ?? '') && key === 'source'
   if (key !== 'paths' && key !== 'file_paths' && !imageSource) return
   if (typeof value === 'string' && value.trimStart().startsWith('[')) {
@@ -23,15 +23,27 @@ export function toolPathArgument(
       return []
     }
   }
-  if (imageSource && typeof value === 'string') value = [value]
-  return Array.isArray(value)
-    ? value.filter(
-        (path): path is string =>
-          typeof path === 'string' &&
-          !!path.trim() &&
-          (!/^https?:\/\//i.test(path) || !!webAddress(path))
-      )
-    : undefined
+  if (imageSource && typeof value === 'string') return [value]
+  return Array.isArray(value) ? value : undefined
+}
+
+function isLinkablePath(path: unknown): path is string {
+  return (
+    typeof path === 'string' && !!path.trim() && (!/^https?:\/\//i.test(path) || !!webAddress(path))
+  )
+}
+
+export function toolPathArgument(name: string | undefined, key: string, value: unknown) {
+  return pathArgumentEntries(name, key, value)?.filter(isLinkablePath)
+}
+
+/** Links may replace the argument only when they account for every entry. */
+export function completeToolPathArgument(name: string | undefined, key: string, value: unknown) {
+  if (typeof value === 'string' && !value.trimStart().startsWith('[')) return
+  const entries = pathArgumentEntries(name, key, value)
+  const paths = entries?.filter(isLinkablePath)
+  if (paths?.length && paths.length === entries?.length && new Set(paths).size === paths.length)
+    return paths
 }
 
 /** Explicit file arguments and provider locations only; never infer files from prose. */

@@ -544,9 +544,13 @@ it.each([
   useVault([])
   const message = call({ toolName: 'edit_image', toolParams: { source } })
   expect(toolFilePaths(message)).toEqual(paths)
-  const view = mount(AiChatMessage, { props: { message } })
+  const view = mount(AiChatMessage, { props: { message, detailsInitiallyOpen: true } })
   expect(view.findAll('[role="link"]').map((link) => link.attributes('title'))).toEqual(paths)
-  expect(view.text()).not.toContain('["')
+  if (paths.length) {
+    expect(view.find('[data-find-part="params"]').exists()).toBe(false)
+  } else {
+    expect(JSON.parse(view.get('[data-find-part="params"]').text())).toEqual({ source })
+  }
   view.unmount()
 })
 
