@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest'
 import {
   buildImageLine,
   findGalleryBlocks,
+  galleryMedia,
   parseImageLine,
   remoteGalleryFileName,
 } from '@/helpers/galleryUtils'
@@ -92,4 +93,21 @@ it.each([
   ['original#video', 'application/octet-stream', 'original'],
 ])('saves remote video %s using the selected extension', (suffix, mime, name) => {
   expect(remoteGalleryFileName(`https://media.example/${suffix}`, mime)).toBe(name)
+})
+
+it.each([
+  ['original#video&poster=poster', 'original', 'poster'],
+  ['original#POSTER=still+frame.jpg&t=10&.MP4', 'original#t=10', 'still%20frame.jpg'],
+  ['clip.mp4#poster=still%20frame.jpg', 'clip.mp4', 'still%20frame.jpg'],
+  ['clip.mp4#poster=still.jpg%3Fx%3D1%26y%3D2%23part', 'clip.mp4', 'still.jpg?x=1&y=2#part'],
+  ['clip.mp4#poster=', 'clip.mp4', undefined],
+  ['clip.mp4#poster=data%3Aimage%2Fpng', 'clip.mp4', undefined],
+  ['clip.mp4#poster=https%3A%2F%2F%5B', 'clip.mp4', undefined],
+])('resolves and strips a video poster in %s', (path, src, poster) => {
+  const base = 'https://media.example/sample/'
+  expect(galleryMedia(base + path)).toMatchObject({
+    kind: 'video',
+    src: base + src,
+    poster: poster ? base + poster : undefined,
+  })
 })

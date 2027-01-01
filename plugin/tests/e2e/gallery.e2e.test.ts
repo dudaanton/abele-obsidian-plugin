@@ -279,6 +279,10 @@ describe.skipIf(!available)('the gallery', () => {
     await proveGalleryVideo(false, 'source')
   }, 100_000)
 
+  it('shows a remote poster and falls back when another poster fails', async () => {
+    await proveGalleryVideo(true, 'preview', true)
+  }, 100_000)
+
   describe('on a phone', () => {
     let size: [number, number] = [0, 0]
 
@@ -294,6 +298,10 @@ describe.skipIf(!available)('the gallery', () => {
       if (size[0]) await setWindowSize(size[0], size[1])
       await reloadApp('app.emulateMobile(false)')
     }, 180_000)
+
+    it('shows the remote poster in the grid and viewer', async () => {
+      await proveGalleryVideo(true, 'source', true)
+    }, 100_000)
 
     it('shows the picture in reading view and in Live Preview, inside the screen', () => {
       for (const mode of ['preview', 'source'] as const) {

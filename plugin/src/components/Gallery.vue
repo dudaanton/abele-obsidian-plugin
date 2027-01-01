@@ -155,12 +155,12 @@
         <video
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
-          :src="videoPlaybackUrl(image.thumbnailUrl)"
+          v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
+          :data-gallery-poster="image.poster ? '' : undefined"
           class="abele-gallery__image"
           controls
           playsinline
           muted
-          preload="metadata"
           @loadedmetadata="onRemoteMedia(image, 'video', true)"
           @error="onRemoteMedia(image, 'video', false)"
         />
@@ -215,12 +215,12 @@
           <video
             v-if="image.url && !image.broken && image.mediaType === 'video'"
             :key="'video:' + image.path"
-            :src="videoPlaybackUrl(image.thumbnailUrl)"
+            v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
+            :data-gallery-poster="image.poster ? '' : undefined"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
             playsinline
             muted
-            preload="metadata"
             @loadedmetadata="onRemoteMedia(image, 'video', true)"
             @error="onRemoteMedia(image, 'video', false)"
           />
@@ -279,12 +279,12 @@
         <video
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
-          :src="videoPlaybackUrl(image.thumbnailUrl)"
+          v-gallery-video="{ src: image.thumbnailUrl, poster: image.poster }"
+          :data-gallery-poster="image.poster ? '' : undefined"
           class="abele-gallery__image"
           controls
           playsinline
           muted
-          preload="metadata"
           @loadedmetadata="onRemoteMedia(image, 'video', true)"
           @error="onRemoteMedia(image, 'video', false)"
         />
@@ -340,6 +340,7 @@
 </template>
 
 <script lang="ts">
+import { vGalleryVideo } from '@/helpers/galleryVideo'
 import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 /** Track which galleries are in edit mode (survives widget recreation on doc change) */
 const editModeFiles = new Set<string>()
@@ -366,7 +367,6 @@ import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduc
 import { t } from '@/i18n'
 import {
   galleryMedia,
-  videoPlaybackUrl,
   isMediaPath,
   reportGalleryMedia,
   type GalleryImageEntry,
@@ -641,6 +641,7 @@ const resolvedImages = computed(() => {
       url,
       key,
       thumbnailUrl,
+      poster: media?.poster,
       stage: imageStages.value[index] ?? (key ? 'unobserved' : 'original'),
       alt: image.alt,
       type: image.type,

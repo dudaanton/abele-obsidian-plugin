@@ -68,6 +68,14 @@ For a remote gallery embed, use `#video` or a video extension such as `#.mp4` to
 video, or `#image` to mark it as a picture even when the path suggests otherwise. Combine a
 mark with a playback fragment as in `#video&t=10`.
 
+Add `poster=` to show a still before a remote video plays.
+`https://media.example/e/sample/original#video&poster=still.jpg` loads
+`https://media.example/e/sample/still.jpg`. A video extension can serve as the mark, as in
+`clip.mp4#poster=still.jpg`. Use an HTTP or HTTPS address or a path relative to the video.
+Encode spaces as `%20` or `+`, literal plus signs as `%2B`, and any `#` or `&` in
+the poster address as `%23` or `%26`. Add a playback position with `&t=10`.
+The still also appears in PDF export when it loads. Saving the video imports only the clip.
+
 ## After a restart
 
 Obsidian saves the tab with the workspace. When it opens again the tab says *Starting

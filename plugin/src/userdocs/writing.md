@@ -23,6 +23,14 @@ masonry, column and slider layouts and sets its height. Drop files onto a galler
 the arrows on a picture move it and the bin removes it. Click one to see it full size, and swipe
 through the rest.
 
+Add `poster=` to show a still before a remote video plays.
+`https://media.example/e/sample/original#video&poster=still.jpg` loads
+`https://media.example/e/sample/still.jpg`. A video extension can serve as the mark, as in
+`clip.mp4#poster=still.jpg`. Use an HTTP or HTTPS address or a path relative to the video.
+Encode spaces as `%20` or `+`, literal plus signs as `%2B`, and any `#` or `&` in
+the poster address as `%23` or `%26`. Add a playback position with `&t=10`.
+The still also appears in PDF export when it loads. Saving the video imports only the clip.
+
 Use **Add photos** on a phone or **Add files** on a computer to open the device picker.
 Choose **From the vault** to search and select several pictures, then choose **Add** to insert
 them in selection order. The picker marks pictures already in the gallery. On desktop, use

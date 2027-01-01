@@ -483,3 +483,52 @@ it('copies the original address including the media and playback fragments', asy
     vi.unstubAllGlobals()
   }
 })
+
+it.each(['load', 'error'])('defers the poster and handles its %s event', async (event) => {
+  let enter!: () => void
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        enter = () =>
+          callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver
+          )
+      }
+      observe() {}
+      disconnect() {}
+    }
+  )
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  try {
+    const src = 'https://media.example/sample.mp4'
+    const path = src + '#poster=still.jpg'
+    const viewer = await open(undefined, [{ type: 'remote', path, url: path, alt: 'Sample video' }])
+    const video = viewer.get('video')
+    expect(video.attributes('src')).toBe(src)
+    expect(video.attributes('preload')).toBe('none')
+    expect(video.attributes('poster')).toBeUndefined()
+    const image = document.createElement('img')
+    const createElement = vi.spyOn(document, 'createElement').mockReturnValueOnce(image)
+    try {
+      enter()
+      expect(image.src).toBe('https://media.example/still.jpg')
+      image.dispatchEvent(new Event(event))
+    } finally {
+      createElement.mockRestore()
+    }
+    if (event === 'load') {
+      expect(video.attributes('poster')).toBe(image.src)
+      expect(video.attributes('src')).toBe(src)
+    } else {
+      expect(video.attributes('poster')).toBeUndefined()
+      expect(video.attributes('src')).toBe(src + '#t=0.001')
+      expect(video.attributes('preload')).toBe('metadata')
+      expect(debug).toHaveBeenCalledWith('Gallery video poster failed to load')
+    }
+  } finally {
+    debug.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

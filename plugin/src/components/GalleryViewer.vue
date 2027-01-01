@@ -50,11 +50,10 @@
           <video
             v-if="displayUrl && !failed && !loading && !media?.broken && media?.kind === 'video'"
             :key="'video:' + currentImage.path"
-            :src="videoPlaybackUrl(displayUrl)"
+            v-gallery-video="{ src: displayUrl, poster: media.poster }"
             class="abele-gallery-viewer__video"
             controls
             playsinline
-            preload="metadata"
             @pointerdown.stop
             @dblclick.stop
             @click.stop
@@ -141,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import { vGalleryVideo } from '@/helpers/galleryVideo'
 import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useViewWindow } from '@/composables/useViewWindow'
@@ -172,7 +172,6 @@ import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
 import {
   galleryMedia,
-  videoPlaybackUrl,
   remoteGalleryFileName,
   reportGalleryMedia,
   type GalleryMediaAttempt,
@@ -637,7 +636,11 @@ async function downloadImage() {
     const { app } = GlobalStore.getInstance()
     // `requestUrl` rather than `fetch`: this is always a remote address, and going out from
     // the main process means a host that sends no CORS headers still serves the image.
-    const response = await requestUrl({ url: image.path, throw: false })
+    const media = galleryMedia(image.path, attempt)
+    const response = await requestUrl({
+      url: media.kind === 'video' ? media.src : image.path,
+      throw: false,
+    })
     if (response.status < 200 || response.status >= 300) {
       throw new Error(`HTTP ${response.status}`)
     }

@@ -39,6 +39,8 @@ for people.
 - The tests also hold the shape: every section needs a summary and at least two topics, and
   topic ids must be unique within their section.
 
+For remote gallery video posters, see **Galleries** in the runtime `display` section.
+
 ## The other documentation, for people
 
 `src/userdocs/` is the documentation a person reads inside the plugin — **Open documentation**

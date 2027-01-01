@@ -172,6 +172,25 @@ describe('a whole document, as MarkdownRenderer hands it over', () => {
     expect(el.querySelector('a')?.getAttribute('href')).toBe(address)
   })
 
+  it('prints the remote video poster and keeps the video link if the poster fails', () => {
+    const address = 'https://media.example/sample/clip.mp4'
+    const el = render(
+      '<p>::abele-gallery::</p><p><img alt="Sample clip" src="' +
+        address +
+        '#poster=still.jpg"></p>'
+    )
+    el.className = 'print'
+    document.body.append(el)
+    galleryPostProcessor(el, context())
+    const link = el.querySelector('.abele-print-gallery a')!
+    const poster = link.querySelector('img')!
+    expect(link.getAttribute('href')).toBe(address)
+    expect(poster.getAttribute('src')).toBe('https://media.example/sample/still.jpg')
+    poster.dispatchEvent(new Event('error'))
+    expect(link.textContent).toBe('Sample clip')
+    expect(link.querySelector('img')).toBeNull()
+  })
+
   it('uses vault resources for local media and http links for remote videos', () => {
     useVault([
       { path: 'Notes/A.md', content: '' },

@@ -76,7 +76,7 @@ export function parseImageLine(line: string): GalleryImageEntry | null {
 
   const mdMatch = trimmed.match(MARKDOWN_IMAGE_REGEX)
   if (mdMatch) {
-    const isRemote = mdMatch[2].startsWith('http://') || mdMatch[2].startsWith('https://')
+    const isRemote = /^https?:\/\//i.test(mdMatch[2])
     const description = mdMatch[1] || ''
     return {
       type: isRemote ? 'remote' : 'local',
@@ -105,6 +105,7 @@ export function galleryMedia(path: string, attempt?: GalleryMediaAttempt) {
   let src = path
   let remote = false
   let mark: string | undefined
+  let poster: string | undefined
   try {
     const url = new URL(path)
     ext = getExtFromPath(url.pathname)
@@ -120,9 +121,22 @@ export function galleryMedia(path: string, attempt?: GalleryMediaAttempt) {
         )
       }
       mark = parts.find(isMark)?.toLowerCase()
-      if (mark) {
-        const fragment = parts.filter((part) => !isMark(part)).join('&')
+      const isVideo = mark ? mark !== 'image' : VIDEO_EXTENSIONS.includes(ext)
+      const isPoster = (part: string) => isVideo && /^poster=/i.test(part)
+      const posterPart = parts.find(isPoster)
+      if (mark || posterPart) {
+        const fragment = parts.filter((part) => !isMark(part) && !isPoster(part)).join('&')
         src = path.slice(0, path.indexOf('#')) + (fragment ? '#' + fragment : '')
+      }
+      if (posterPart) {
+        const value = new URLSearchParams('poster=' + posterPart.slice('poster='.length))
+          .get('poster')
+          ?.trim()
+        if (value) {
+          const resolved = new URL(value, url)
+          if (resolved.protocol === 'http:' || resolved.protocol === 'https:')
+            poster = resolved.href
+        }
       }
     }
   } catch {
@@ -141,6 +155,7 @@ export function galleryMedia(path: string, attempt?: GalleryMediaAttempt) {
     ambiguous,
     broken: attempt === 'broken',
     src,
+    poster,
     markedExtension: mark?.startsWith('.') ? mark.slice(1) : undefined,
   }
 }

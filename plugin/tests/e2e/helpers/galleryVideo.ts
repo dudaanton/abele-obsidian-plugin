@@ -10,7 +10,11 @@ import { onPhone } from './target'
 import { shotDir } from './shots'
 import { createFixtureTab } from './phoneFixtureWorkspace'
 
-export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'source') {
+export async function proveGalleryVideo(
+  marked: boolean,
+  mode: 'preview' | 'source',
+  poster = false
+) {
   const clip = readFileSync(new URL('../../fixtures/video/sample-clip.mp4', import.meta.url))
   let imageReleased = false
   let earlyVideo = false
@@ -26,6 +30,17 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
   })
   const server = createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
+    if (req.url === '/missing-poster.png') {
+      res.writeHead(404).end()
+      return
+    }
+    if (req.url === '/sample-poster.svg') {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+      res.end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gold"/></svg>'
+      )
+      return
+    }
     if (req.url === '/picture.png') {
       res.writeHead(200, { 'Content-Type': 'image/png' })
       res.end(
@@ -99,13 +114,18 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         return port
       })
     }
-    const address = 'http://127.0.0.1:' + port + mediaPath + (marked ? '#video&t=1' : '')
+    const address =
+      'http://127.0.0.1:' +
+      port +
+      mediaPath +
+      (poster ? '#video&poster=/sample-poster.svg' : marked ? '#video&t=1' : '')
     const shots = shotDir('gallery-remote-video')
     const result = JSON.parse(
       await evalLong(
         String.raw`(async () => {
       const address = ${JSON.stringify(address)}
       const mode = ${JSON.stringify(mode)}
+      const poster = ${poster}
       const path = 'Sample gallery video ' + Date.now() + '.md'
       let leaf, viewer, openingVideo
       let openingReplacements = 0
@@ -159,10 +179,11 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           throw new Error('Gallery video was replaced at ' + step + ': ' + diagnostic())
       }
       try {
-        const layout = ${marked} ? 'slider' : 'masonry'
+        const layout = poster ? 'grid' : ${marked} ? 'slider' : 'masonry'
         const file = await app.vault.create(path, [
           '# Sample', '', '::abele-gallery{layout=' + layout + '}::', '![Sample](' + address + ')',
           '![Picture](' + new URL('/picture.png', address).href + ')',
+          ...(poster ? ['![Broken poster](' + address.replace('sample-poster.svg', 'missing-poster.png') + ')'] : []),
         ].join('\n'))
         leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
@@ -208,12 +229,33 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
             if (box.width <= 0 || Math.abs(box.left + box.right - viewport.left - viewport.right) >= 2) return
           }
           openingStage = 'wait for playback readiness and a stable element'
+          if (poster) return current.poster.endsWith('/sample-poster.svg') && current.paused && current
           if (Date.now() - stableSince >= 350 && current.readyState >= 2 && !current.seeking &&
               (!${marked} || current.currentTime >= 0.9) && current.getBoundingClientRect().height > 0) return current
         })
         requireGalleryVideo(video, 'before playback')
         const shots = ${JSON.stringify(shots)}
         if (${onPhone()} && !${marked}) await window.__e2eHost.shot(shots + '/unmarked-before-play.png')
+        const capture = async name => {
+          const output = shots + '/' + name + '-' + mode + '.png'
+          if (${onPhone()}) await window.__e2eHost.shot(output)
+          else {
+            const fs = require('fs')
+            fs.mkdirSync(shots, { recursive: true })
+            const image = await require('@electron/remote').getCurrentWebContents().capturePage()
+            fs.writeFileSync(output, image.toPNG())
+          }
+        }
+        if (poster) {
+          const broken = video.closest('.abele-gallery').querySelector('[data-gallery-index="2"] video')
+          broken.scrollIntoView({ block: 'nearest' })
+          await until('decode a first frame after the poster request fails', () =>
+            !broken.poster && broken.src.endsWith('#t=0.001') && broken.readyState >= 2
+          )
+          video.scrollIntoView({ block: 'nearest' })
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          await capture('poster-grid')
+        }
         const initialTime = video.currentTime
         const slide = video.closest('[data-gallery-index]')
         videoGeometry = { slot: size(slide), video: size(video), sameSlot: slide === imageSlot }
@@ -254,7 +296,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           }
           sliderControlGap = Math.min(...strips.map(strip => videoBox.bottom - strip.getBoundingClientRect().bottom))
         }
-        const shot = shots + ${JSON.stringify(marked ? '/marked.png' : '/unmarked.png')}
+        const shot = shots + ${JSON.stringify(poster ? '/poster-playing.png' : marked ? '/marked.png' : '/unmarked.png')}
         if (${onPhone()}) await window.__e2eHost.shot(shot)
         else {
           const fs = require('fs')
@@ -273,9 +315,10 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         previous.click()
         const viewerVideo = await until('load the viewer video', () => {
           const current = viewer?.querySelector('video')
-          return current?.isConnected && current.readyState >= 1 && current
+          return current?.isConnected && (poster ? current.poster.endsWith('/sample-poster.svg') && current.paused : current.readyState >= 1) && current
         })
         if (!viewerVideo.isConnected) throw new Error('Viewer video detached before measurement: ' + diagnostic())
+        if (poster) await capture('poster-viewer')
         const frame = viewerVideo.closest('.abele-gallery-viewer__image-wrap').getBoundingClientRect()
         const box = viewerVideo.getBoundingClientRect()
         const frameSize = { width: frame.width, height: frame.height }
@@ -318,14 +361,14 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
     const requestEvidence = JSON.stringify({ imageReleased, videoRequests, mediaRequests })
     expect(videoRequests, requestEvidence).toBeGreaterThan(0)
     expect(earlyVideo, requestEvidence).toBe(false)
-    expect(result.initialTime).toBeCloseTo(marked ? 1 : 0, 1)
+    expect(result.initialTime).toBeCloseTo(marked && !poster ? 1 : 0, 1)
     expect(result.frameSize.width).toBeGreaterThan(0)
     expect(result.frameSize.height).toBeGreaterThan(0)
     expect(result.frameInset).toBeLessThan(2)
     expect(result.videoFit).toBe('contain')
     if (result.openingReplacements)
       console.info('Gallery video elements replaced before playback:', result.openingReplacements)
-    if (marked) {
+    if (marked && !poster) {
       const state = JSON.stringify(result.sliderState)
       expect(result.sliderState?.videoActive, state).toBe(true)
       expect(result.sliderState?.videoHeight, state).toBeGreaterThan(0)

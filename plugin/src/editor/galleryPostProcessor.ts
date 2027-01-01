@@ -108,7 +108,23 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
           return link
         }
         if ((media?.kind ?? entry.mediaType) === 'video') {
-          figure.appendChild(videoLink())
+          const link = figure.appendChild(videoLink())
+          if (media?.poster) {
+            const poster = doc.createEl('img')
+            poster.className = 'abele-gallery__image'
+            poster.alt = entry.alt
+            const fallback = link.textContent
+            poster.addEventListener(
+              'error',
+              () => {
+                console.debug('Gallery video poster failed to load')
+                link.textContent = fallback
+              },
+              { once: true }
+            )
+            link.replaceChildren(poster)
+            poster.src = media.poster
+          }
         } else {
           const image = figure.appendChild(doc.createEl('img'))
           image.className = 'abele-gallery__image'
