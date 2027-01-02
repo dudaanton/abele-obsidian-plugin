@@ -2,6 +2,7 @@ import type { App } from 'obsidian'
 import { ReopeningDatabase } from '@/node/reopeningDatabase'
 import type { LocalStorage } from './ledgerId'
 import { completion, wait } from './idbRequests'
+import { mergeOpeningHistory, openingHistoryKey } from './external/openingHistory'
 import { IndexedRetention } from './retentionIndex'
 import {
   hostChanges,
@@ -10,10 +11,6 @@ import {
   joinHostValue,
   mergeHostChange,
   normalizeHostHeader,
-  OPENING_HISTORY,
-  OPENING_PREFIX,
-  isOpeningHistory,
-  splitHostValue,
   type HostChange,
   type HostRecord,
 } from './hostSyncRecords'
@@ -158,7 +155,10 @@ export class HostSyncStorage implements LocalStorage {
   private tail: Promise<void> = Promise.resolve()
   private running: Promise<void> | undefined
   private scheduled = false
-  private openingHistoryValid = false
+  private openings = new Map<string, number>()
+  private savingOpenings = new Map<string, number>()
+  private openingTimer?: number
+  private openingFlush?: Promise<void>
   private closed = false
   private shuttingDown = false
   get isClosed(): boolean {
@@ -197,7 +197,6 @@ export class HostSyncStorage implements LocalStorage {
         for (const key of ['abele-sync-settings-sections-v1', 'abele-external-last-opened-v1'])
           await result.readValue(key)
       }
-      await result.upgradeOpeningHistory()
       // Free the large legacy copies before any compatibility write can hit the quota.
       for (const key of ['abele-sync-settings-sections-v1', 'abele-external-last-opened-v1'])
         local.saveLocalStorage(key, null)
@@ -261,26 +260,7 @@ export class HostSyncStorage implements LocalStorage {
     } else this.local.saveLocalStorage(key, value)
     // Ordinary settings/status saves also drain without waiting for another file exchange.
     // Dependent effects still await flush explicitly and receive any commit failure.
-    if (this.values.has(key)) this.scheduleFlush()
-  }
-
-  recordOpening(path: string, time: number): void {
-    if (!this.openingHistoryValid || !Number.isFinite(time))
-      throw new Error('Invalid external opening history')
-    const history = this.values.get(OPENING_HISTORY) as Record<string, number>
-    const before = Object.hasOwn(history, path) ? history[path] : undefined
-    this.changeRecords([{ key: OPENING_HISTORY, id: OPENING_PREFIX + path, before, after: time }])
-    Object.defineProperty(history, path, {
-      value: time,
-      enumerable: true,
-      configurable: true,
-      writable: true,
-    })
-    this.scheduleFlush()
-  }
-
-  private scheduleFlush(): void {
-    if (!this.scheduled) {
+    if (this.values.has(key) && !this.scheduled) {
       this.scheduled = true
       queueMicrotask(() => {
         this.scheduled = false
@@ -288,37 +268,6 @@ export class HostSyncStorage implements LocalStorage {
           void this.flush().catch(() => {})
       })
     }
-  }
-
-  private async upgradeOpeningHistory(): Promise<void> {
-    await this.database.transaction(RECORDS, 'readwrite', undefined, async (tx) => {
-      const done = completion(tx, 'cannot migrate opening history')
-      void done.catch(() => {})
-      const store = tx.objectStore(RECORDS)
-      const key = OPENING_HISTORY
-      const header = await wait<HostRecord>(store.get(recordKey(this.namespace, key, '!header')))
-      const value = header.value as { kind?: string; value?: unknown }
-      if (
-        value.kind !== 'opening-history' &&
-        (value.value == null || isOpeningHistory(value.value))
-      ) {
-        let order = 0
-        for (const [id, item] of splitHostValue(key, value.value)) {
-          await wait(
-            store.put({
-              keyId: recordKey(this.namespace, key, id),
-              namespace: this.namespace,
-              key,
-              id,
-              order: order++,
-              value: item,
-            } satisfies HostRecord)
-          )
-        }
-      }
-      await done
-    })
-    await this.readValue(OPENING_HISTORY)
   }
   private invalidate(clearHints = true): void {
     // Invalidate any outstanding inventory refresh. Submitted drafts remain only
@@ -331,10 +280,6 @@ export class HostSyncStorage implements LocalStorage {
   }
 
   private setView(key: string, value: unknown): void {
-    if (key === OPENING_HISTORY) {
-      this.openingHistoryValid = value == null || isOpeningHistory(value)
-      if (value == null) value = {}
-    }
     this.values.set(key, value)
     this.dirtyHints.delete(key)
     if (journalKey(key))
@@ -438,8 +383,59 @@ export class HostSyncStorage implements LocalStorage {
    * batch, then flush anything still pending. A durable retry now covers the entire queue. */
   async flushForShutdown(): Promise<void> {
     this.shuttingDown = true
+    window.clearTimeout(this.openingTimer)
+    await this.openingFlush
+    await this.flushOpenings()
     await this.tail
     await this.flush()
+  }
+
+  recordOpening(path: string, time: number): void {
+    if (this.closed || this.shuttingDown) return
+    this.openings.set(path, Math.max(time, this.openings.get(path) ?? -Infinity))
+    this.openingTimer ??= window.setTimeout(() => {
+      this.openingTimer = undefined
+      this.openingFlush = this.flushOpenings()
+    }, 60_000)
+  }
+
+  pendingOpenings(): ReadonlyMap<string, number> {
+    const pending = new Map(this.savingOpenings)
+    for (const [path, time] of this.openings)
+      pending.set(path, Math.max(time, pending.get(path) ?? -Infinity))
+    return pending
+  }
+
+  private async flushOpenings(): Promise<void> {
+    if (!this.openings.size || this.closed) return
+    const batch = this.openings
+    this.openings = new Map()
+    this.savingOpenings = batch
+    const version = this.draftVersion
+    try {
+      const merged = await this.database.transaction(
+        RECORDS,
+        'readwrite',
+        undefined,
+        async (tx) => {
+          const done = completion(tx, 'cannot save opening history')
+          void done.catch(() => {})
+          const store = tx.objectStore(RECORDS)
+          const row = await wait<HostRecord>(
+            store.get(recordKey(this.namespace, openingHistoryKey, '!header'))
+          )
+          const value = mergeOpeningHistory(joinHostValue([row]), batch)
+          await wait(store.put({ ...row, value: { kind: 'document', value } }))
+          await done
+          return value
+        }
+      )
+      if (version === this.draftVersion) this.setView(openingHistoryKey, merged)
+    } catch (error) {
+      console.debug('External opening history flush skipped', error)
+    } finally {
+      this.savingOpenings = new Map()
+    }
   }
   flush(
     receipts: readonly { path: string; value: ScanFingerprint; revision: number }[] = []
@@ -599,6 +595,7 @@ export class HostSyncStorage implements LocalStorage {
     }
   }
   close(): void {
+    window.clearTimeout(this.openingTimer)
     this.closed = true
     if (prepared.get(this.local) === this) prepared.delete(this.local)
     this.channel?.close()
