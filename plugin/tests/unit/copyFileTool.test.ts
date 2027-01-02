@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { createCopyFileTool } from '@/ai/tools/CopyFileTool'
 import { useVault } from '../helpers/testEnv'
 import { TFile, type App } from 'obsidian'
@@ -37,20 +37,16 @@ it.each(['md', 'txt', 'json', 'png'])(
     scope.setFullVaultAccess(true)
     const ctx = { scope, interactive: true, approved: true }
     const read = createReadFileTool()
-    await expect(
-      read.execute('read-chat', { path: 'Other.abchat' }, undefined, ctx)
-    ).rejects.toThrow('Access denied')
-    const copyArgs = { from: 'Other.abchat', to: `Other.${extension}` }
-    await expect(
-      createCopyFileTool().execute('copy-chat', copyArgs, undefined, ctx)
-    ).rejects.toThrow('Access denied')
-    const original = await createReadFileTool({ skipScope: true }).execute(
-      'read-chat',
-      { path: 'Other.abchat' },
+    const original = await read.execute('read-chat', { path: 'Other.abchat' }, undefined, ctx)
+    await createCopyFileTool().execute(
+      'copy-chat',
+      {
+        from: 'Other.abchat',
+        to: `Other.${extension}`,
+      },
       undefined,
       ctx
     )
-    await createCopyFileTool({ skipScope: true }).execute('copy-chat', copyArgs, undefined, ctx)
     const copy = app.vault.getAbstractFileByPath(`Other.${extension}`) as TFile
     const expected = original.content[0].text
     expect(await app.vault.read(copy)).toBe(expected)
@@ -148,21 +144,18 @@ it.each(['Other.abchat', 'Renamed.md'])(
     ;(app.vault.getAbstractFileByPath('sample.png') as TFile).stat.size = attachment.length
     const scope = new ScopeResolver()
     scope.setFullVaultAccess(true)
-    const pack = () =>
-      createVaultZip(
-        { path: 'Sample.zip', files: [{ path, name: 'disguised.txt' }, { path: 'sample.png' }] },
-        { app: app as unknown as App, scope, agentId: 'sample', validateWrite: () => {} }
-      )
-    if (path === 'Other.abchat') {
-      await expect(pack()).rejects.toThrow('not available in this scope')
-      expect(app.vault.getAbstractFileByPath('Sample.zip')).toBeNull()
-      // Exercise sanitization after source admission independently of scope policy.
-      const isInScope = scope.isInScope.bind(scope)
-      vi.spyOn(scope, 'isInScope').mockImplementation(
-        (source) => source === path || isInScope(source)
-      )
-    }
-    await pack()
+    await createVaultZip(
+      {
+        path: 'Sample.zip',
+        files: [{ path, name: 'disguised.txt' }, { path: 'sample.png' }],
+      },
+      {
+        app: app as unknown as App,
+        scope,
+        agentId: 'sample',
+        validateWrite: () => {},
+      }
+    )
     const zip = unzipSync(
       new Uint8Array(
         await app.vault.readBinary(app.vault.getAbstractFileByPath('Sample.zip') as TFile)

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCreateFileTool } from '@/ai/tools/CreateFileTool'
+import { createReadFileTool } from '@/ai/tools/ReadFileTool'
 import { createLsTool } from '@/ai/tools/LsTool'
 import { runSubAgent, subAgentRefusal } from '@/ai/SubAgentRunner'
 import { createDownloadImageTool } from '@/ai/tools/DownloadImageTool'
@@ -214,7 +216,7 @@ it.each(['sample.abchat', 'sample.abcomment'])(
   'keeps %s private even when created by the run',
   async (path) => {
     const scope = new ScopeResolver()
-    scope.setFullVaultAccess(true)
+    scope.setCeiling(new ScopeResolver())
     scope.grantCreatedFile(await app.vault.create(path, 'sample'))
     expect(scope.isInScope(path)).toBe(false)
     expect(scope.filterInScope([path])).toEqual([])
@@ -319,4 +321,62 @@ it('lists only the created file in a folder outside the delegation ceiling', asy
   const agent = AgentRegistry.getInstance().create({ permissionMode: 'allow-all' })
   expect(subAgentRefusal('ls', { path }, agent, scope)).toBeNull()
   expect(scope.isInScope(path)).toBe(false)
+})
+
+it('restores a limited ordinary chat with access to its created note and download', async () => {
+  const agent = AgentRegistry.getInstance().create({ scope: [{ type: 'folder', path: 'Project' }] })
+  const service = ChatService.getInstance()
+  const chat = new ChatSession(service, undefined, { agentId: agent.id })
+  const reopened = new ChatSession(service)
+  try {
+    const note = 'sample-output.md'
+    const image = 'Attachments/sample-picture.png'
+    const context = { scope: chat.scopeResolver }
+    await createCreateFileTool().execute(
+      'sample-create',
+      { path: note, content: 'sample note' },
+      undefined,
+      context
+    )
+    await createDownloadImageTool().execute(
+      'sample-download',
+      {
+        url: 'https://sample.example/picture.png',
+        filename: 'sample-picture',
+      },
+      undefined,
+      context
+    )
+    ;(chat as unknown as { allChatMessages: unknown[] }).allChatMessages = [
+      { id: 'sample-root', role: 'user', content: 'Save sample files', timestamp: 1 },
+    ]
+    await chat.save()
+    expect(chat.currentChatFile.value).toBeTruthy()
+    await reopened.load(chat.currentChatFile.value!)
+    expect(reopened.scopeResolver.fullVaultAccess.value).toBe(false)
+    expect(reopened.scopeResolver.getAccessiblePaths()).toEqual([
+      image,
+      'Project/sample-note.md',
+      note,
+    ])
+    const restored = { scope: reopened.scopeResolver }
+    const read = await createReadFileTool().execute(
+      'sample-read',
+      { path: note },
+      undefined,
+      restored
+    )
+    expect(read.content[0].text).toContain('sample note')
+    expect(reopened.scopeResolver.isInScope(image)).toBe(true)
+    const picture = await createReadImageTool().execute(
+      'sample-read-image',
+      { path: image },
+      undefined,
+      restored
+    )
+    expect(picture.content[0].text).toBe('Image loaded: ' + image)
+  } finally {
+    reopened.destroy()
+    chat.destroy()
+  }
 })

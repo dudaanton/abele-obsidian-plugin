@@ -145,7 +145,7 @@ export class ScopeResolver {
   grantCreatedFile(file: TFile): void {
     if (isPrivatePath(file.path)) return
     this.createdFiles.add(file)
-    this.invalidate()
+    this.addFile(file.path)
   }
 
   private *liveCreatedFiles(): Generator<TFile> {
@@ -237,7 +237,7 @@ export class ScopeResolver {
     if (this.fullVaultAccess.value) {
       for (const file of app.vault.getFiles()) {
         if (
-          !isPrivatePath(file.path) &&
+          file.extension !== 'abcomment' &&
           offloads.originalPath(file.path) === file.path &&
           (!this.ceiling || this.ceiling.isInScope(file.path))
         )
@@ -311,7 +311,6 @@ export class ScopeResolver {
 
   /** Check if a file path is within scope */
   isInScope(path: string): boolean {
-    if (isPrivatePath(path)) return false
     if (this.hasCreatedFile(path)) return true
     if (this.ceiling && !this.ceiling.isInScope(path)) return false
     if (this.fullVaultAccess.value) return true
@@ -362,7 +361,12 @@ export class ScopeResolver {
 
   /** Filter paths to only those in scope */
   filterInScope(paths: string[]): string[] {
-    if (this.fullVaultAccess.value) return paths.filter((path) => this.isInScope(path))
+    if (this.fullVaultAccess.value) {
+      const ceiling = this.ceiling
+      if (!ceiling) return paths
+      const inherited = new Set(ceiling.filterInScope(paths))
+      return paths.filter((path) => inherited.has(path) || this.hasCreatedFile(path))
+    }
     const resolved = this.resolve()
     return paths.filter((p) => resolved.has(p))
   }

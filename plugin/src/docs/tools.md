@@ -286,8 +286,9 @@ With the review of scripts switched off there is no such line and no notificatio
 `web_search` (Brave), `fetch`, `download_image`, `download_file`.
 
 Downloads return the saved vault path. The creating chat can use the new file even when
-its delegated workspace excludes the attachment folder. This access follows the file while
-the chat is open and ends if the file is deleted. Returning a path to the delegating chat
+its delegated workspace excludes the attachment folder. Ordinary chats save the file entry
+with their workspace scope. The delegated creation grant follows the file while the run is
+active and ends on deletion. Returning a path to the delegating chat
 leaves that chat subject to its own workspace access.
 
 Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to 30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.

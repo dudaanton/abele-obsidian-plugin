@@ -458,6 +458,8 @@ it('applies unattended permission admission and delegated ceilings without sourc
   run.agent.value!.permissionMode = 'confirm-all'
   expect(subAgentRefusal('zip', request(), run.agent.value!, run.scopeResolver)).toMatch(/approval/)
   run.permissionMode.value = 'allow-edit'
+  run.scopeResolver.addFile('sample.zip')
+  expect(run.scopeResolver.isInScope('sample.zip')).toBe(false)
   await tool(run).execute('sample', request('sample.zip'))
   expect(parent.scopeResolver.isInScope('sample.zip')).toBe(false)
   expect(run.scopeResolver.isInScope('sample.zip')).toBe(true)
