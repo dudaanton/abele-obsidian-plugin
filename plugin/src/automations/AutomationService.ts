@@ -62,7 +62,7 @@ export class AutomationService {
   start(app: App): void {
     if (this.app) return
     this.app = app
-    this.bus = new NoteEventBus(app, (path) => this.writes.originOf(path))
+    this.bus = new NoteEventBus(app, (path, version) => this.writes.originOf(path, version))
     this.bus.subscribe((change) => this.engine.handle(change))
     this.stopWatching = watch(AbeleConfig.getInstance().version, () => this.refresh())
     this.refresh()

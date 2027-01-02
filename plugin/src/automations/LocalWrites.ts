@@ -1,4 +1,4 @@
-import type { App, TAbstractFile } from 'obsidian'
+import type { App, FileStats, TAbstractFile, TFile } from 'obsidian'
 import type { ChangeOrigin } from './types'
 
 /**
@@ -40,6 +40,8 @@ interface Mark {
   chain: string[]
   /** The chain's own end. Only its automations move it: a person typing on does not. */
   chainUntil: number
+  claimed?: boolean
+  stamp?: Pick<FileStats, 'mtime' | 'size'>
 }
 
 export const pathOf = (arg: unknown): string | null => {
@@ -60,7 +62,7 @@ export class LocalWrites {
   mark(path: string): void {
     const mark = this.marks.get(path)
     const until = Date.now() + this.windowMs
-    if (mark && mark.until > Date.now()) mark.until = until
+    if (mark && !mark.claimed && mark.until > Date.now()) mark.until = until
     else this.marks.set(path, { until, chain: [], chainUntil: 0 })
     this.prune()
   }
@@ -68,16 +70,26 @@ export class LocalWrites {
   /** The automations — oldest first — whose script is writing this path. */
   markChain(path: string, chain: string[]): void {
     const mark = this.marks.get(path)
-    const live = mark && mark.chainUntil > Date.now() ? mark.chain : []
+    const live = mark && !mark.claimed && mark.chainUntil > Date.now() ? mark.chain : []
     const merged = [...live]
     for (const id of chain) if (!merged.includes(id)) merged.push(id)
     const until = Date.now() + this.windowMs
     this.marks.set(path, { until, chain: merged, chainUntil: until })
   }
 
-  originOf(path: string): { origin: ChangeOrigin; chain: string[] } {
+  originOf(
+    path: string,
+    version?: Pick<FileStats, 'mtime' | 'size'>
+  ): { origin: ChangeOrigin; chain: string[] } {
     const mark = this.marks.get(path)
+    if (mark?.stamp && version) {
+      this.marks.delete(path)
+      return mark.stamp.mtime === version.mtime && mark.stamp.size === version.size
+        ? { origin: 'local', chain: [...mark.chain] }
+        : { origin: 'external', chain: [] }
+    }
     if (!mark || mark.until <= Date.now()) return { origin: 'external', chain: [] }
+    if (mark.claimed && version) this.marks.delete(path)
     return { origin: 'local', chain: mark.chainUntil > Date.now() ? [...mark.chain] : [] }
   }
 
@@ -85,7 +97,8 @@ export class LocalWrites {
   private prune(): void {
     if (this.marks.size < 200) return
     const now = Date.now()
-    for (const [path, mark] of this.marks) if (mark.until <= now) this.marks.delete(path)
+    for (const [path, mark] of this.marks)
+      if (!mark.stamp && mark.until <= now) this.marks.delete(path)
   }
 
   /**
@@ -98,6 +111,7 @@ export class LocalWrites {
   install(app: App): () => void {
     this.active = true
     const undo: (() => void)[] = []
+    const invoking = new Set<string>()
 
     const wrap = (target: Record<string, unknown>, methods: Record<string, number[]>) => {
       for (const [name, positions] of Object.entries(methods)) {
@@ -105,17 +119,46 @@ export class LocalWrites {
         if (typeof original !== 'function') continue
         const hadOwn = Object.prototype.hasOwnProperty.call(target, name)
         const markArgs = (args: unknown[]) => {
-          if (!this.active) return
+          const claimed: [string, Mark][] = []
+          if (!this.active) return claimed
           for (const position of positions) {
             const path = pathOf(args[position])
-            if (path) this.mark(path)
+            if (!path || invoking.has(path)) continue
+            this.mark(path)
+            const mark = this.marks.get(path)
+            if (!mark.chain.length) continue
+            mark.claimed = true
+            invoking.add(path)
+            claimed.push([path, mark])
+          }
+          return claimed
+        }
+        const finish = (claimed: [string, Mark][], succeeded: boolean) => {
+          for (const [path, mark] of claimed) {
+            if (this.marks.get(path) !== mark) continue
+            const stat = succeeded && (app.vault.getAbstractFileByPath(path) as TFile | null)?.stat
+            if (stat) mark.stamp = { mtime: stat.mtime, size: stat.size }
+            else this.marks.delete(path)
           }
         }
-        // A plain function, not an arrow: the original is called with whatever `this` the
-        // caller gave, as it would have been unwrapped.
+        // Preserve the receiver and return value of the original method.
         const wrapper: Method = function (this: unknown, ...args: unknown[]) {
-          markArgs(args)
-          return (original as Method).apply(this, args)
+          const claimed = markArgs(args)
+          try {
+            const result = (original as Method).apply(this, args)
+            if (claimed.length) {
+              void Promise.resolve(result).then(
+                () => finish(claimed, true),
+                () => finish(claimed, false)
+              )
+            }
+            return result
+          } catch (error) {
+            finish(claimed, false)
+            throw error
+          } finally {
+            for (const [path] of claimed) invoking.delete(path)
+          }
         }
         target[name] = wrapper
         undo.push(() => {

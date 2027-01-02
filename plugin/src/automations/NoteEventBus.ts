@@ -13,7 +13,10 @@ import type { ChangeOrigin, Frontmatter, NoteChange } from './types'
  * on: a vault without automations pays nothing for it.
  */
 
-export type OriginOf = (path: string) => { origin: ChangeOrigin; chain: string[] }
+export type OriginOf = (
+  path: string,
+  version?: TFile['stat']
+) => { origin: ChangeOrigin; chain: string[] }
 
 export interface BusTiming {
   /** A new note is announced once it has gone this long without changing again… */
@@ -148,7 +151,7 @@ export class NoteEventBus {
         : modified && changed.length === 0
     if (!changed.length && !bodyChanged) return
 
-    const { origin, chain } = this.originOf(file.path)
+    const { origin, chain } = this.originOf(file.path, file.stat)
     this.emit({
       kinds: kindsFor({ before: previous.frontmatter, after }),
       path: file.path,

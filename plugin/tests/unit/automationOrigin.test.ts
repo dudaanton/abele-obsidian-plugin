@@ -61,6 +61,26 @@ describe('a change nobody here made', () => {
 })
 
 describe('the automations behind a write', () => {
+  it('attributes delayed indexing to the actual write, then recognizes a later edit', async () => {
+    const path = a().path
+    writes.markChain(path, ['r1'])
+    await vault().modify(a(), 'hook change')
+    vi.advanceTimersByTime(6000)
+
+    expect(writes.originOf(path, a().stat)).toEqual({ origin: 'local', chain: ['r1'] })
+    await vault().modify(a(), 'person change')
+    expect(writes.originOf(path, a().stat)).toEqual({ origin: 'local', chain: [] })
+  })
+
+  it('does not attribute a later file version to an unindexed hook write', async () => {
+    const path = a().path
+    writes.markChain(path, ['r1'])
+    await vault().modify(a(), 'hook change')
+    expect(writes.originOf(path, { ...a().stat, mtime: a().stat.mtime + 1 })).toEqual({
+      origin: 'external',
+      chain: [],
+    })
+  })
   it('are kept against the path, for the window', () => {
     writes.markChain('Notes/a.md', ['r1'])
     writes.markChain('Notes/a.md', ['r1', 'r2'])
@@ -74,7 +94,7 @@ describe('the automations behind a write', () => {
     writes.markChain('Notes/a.md', ['r1'])
     for (let i = 0; i < 2; i++) {
       await vault().modify(a(), `typed ${i}`)
-      expect(writes.originOf('Notes/a.md').chain).toEqual(['r1'])
+      expect(writes.originOf('Notes/a.md').chain).toEqual(i === 0 ? ['r1'] : [])
       vi.advanceTimersByTime(2000)
     }
     for (let i = 2; i < 5; i++) {
