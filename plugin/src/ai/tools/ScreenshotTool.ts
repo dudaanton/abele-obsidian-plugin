@@ -247,12 +247,27 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
       const workspace = app.workspace
       let targetLeaf: WorkspaceLeaf | undefined
       let shown: WorkspaceLeaf | undefined
+      let collapsedMatch = false
       workspace.iterateAllLeaves((leaf) => {
         if ((leaf.view as { file?: TFile }).file?.path !== path) return
+        if (visibleRect(leaf.view.containerEl)) {
+          shown ??= leaf
+          return
+        }
+        const root = leaf.getRoot()
+        if (
+          (root === workspace.leftSplit && workspace.leftSplit.collapsed) ||
+          (root === workspace.rightSplit && workspace.rightSplit.collapsed)
+        ) {
+          collapsedMatch = true
+          return
+        }
         targetLeaf ??= leaf
-        if (visibleRect(leaf.view.containerEl)) shown ??= leaf
       })
       targetLeaf = shown ?? targetLeaf
+      if (!targetLeaf && collapsedMatch) {
+        throw new Error('File is not on screen. Bring its sidebar tab into view to capture it.')
+      }
 
       const previousActive = workspace.activeLeaf
       let previousTab: WorkspaceLeaf | undefined
@@ -267,13 +282,6 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
             signal
           )
         } else if (!shown) {
-          const root = targetLeaf.getRoot()
-          if (
-            (root === workspace.leftSplit && workspace.leftSplit.collapsed) ||
-            (root === workspace.rightSplit && workspace.rightSplit.collapsed)
-          ) {
-            throw new Error('File is not on screen. Bring its sidebar tab into view to capture it.')
-          }
           const target = targetLeaf
           workspace.iterateAllLeaves((leaf) => {
             if (leaf.parent === target.parent && visibleRect(leaf.view.containerEl))

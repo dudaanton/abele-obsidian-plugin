@@ -242,11 +242,17 @@ it.each(['success', 'error', 'abort'])('restores a hidden tab after %s', async (
   const parent = {}
   const oldTab = { parent, view: { containerEl: previous.content } }
   const target = { parent, getRoot: () => root, view: { file, containerEl: hidden.content } }
+  app.workspace.leftSplit = { collapsed: true } as never
+  const sidebar = {
+    getRoot: () => app.workspace.leftSplit,
+    view: { file, containerEl: leaf(null).content },
+  }
   const box = previous.content.getBoundingClientRect
   let active: unknown = oldTab
   hidden.content.getBoundingClientRect = () => active === target ? box() : new DOMRect()
   app.workspace.activeLeaf = oldTab as never
   app.workspace.iterateAllLeaves = (visit) => {
+    visit(sidebar as never)
     visit(oldTab as never)
     visit(target as never)
   }
