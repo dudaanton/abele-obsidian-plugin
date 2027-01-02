@@ -197,45 +197,48 @@ describe('the engine', () => {
       expect(runs).toHaveLength(0)
     })
 
-    it('too many runs in a minute pause every automation, and say so once', () => {
+    it('queues a bulk edit with bounded concurrency and runs every note', async () => {
       rules = [rule({ event: 'note.changed' })]
-      for (let i = 0; i < 40; i++) engine.handle(change({ path: `Notes/${i}.md` }))
-
-      expect(runs).toHaveLength(30)
-      expect(notices).toHaveLength(1)
-      expect(notices[0]).toMatch(/paused/i)
-
-      vi.advanceTimersByTime(120_000)
-      engine.handle(change({ path: 'Notes/later.md' }))
-      expect(runs).toHaveLength(30)
-
-      // Changing an automation is the person looking at it: they run again.
-      engine.reset()
-      engine.handle(change({ path: 'Notes/later.md' }))
-      expect(runs).toHaveLength(31)
+      for (let i = 0; i < 150; i++) engine.handle(change({ path: `Notes/${i}.md` }))
+      expect(runs).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runs).toHaveLength(150)
+      expect(notices).toEqual([])
     })
 
-    it('several rules kept busy by one note being typed into are not taken for one', () => {
+    it('discards queued work on reset', async () => {
+      for (let i = 0; i < 20; i++) engine.handle(change({ path: `Notes/${i}.md` }))
+      engine.reset()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runs).toHaveLength(4)
+      engine.handle(change())
+      expect(runs).toHaveLength(5)
+    })
+
+    it('several rules kept busy by one note being typed into are not taken for one', async () => {
       rules = ['r1', 'r2', 'r3'].map((id) =>
         rule({ id, name: id, event: 'note.changed', throttleSeconds: 5 })
       )
       for (let second = 0; second < 120; second++) {
         engine.handle(change())
-        vi.advanceTimersByTime(1000)
+        await vi.advanceTimersByTimeAsync(1000)
       }
 
       expect(runs.length).toBeGreaterThan(60)
       expect(notices).toEqual([])
     })
 
-    it('one rule running away pauses the others too, and is named', () => {
+    it('one rule running away pauses only itself and names the note', async () => {
       rules = [rule({ event: 'note.changed' }), rule({ id: 'r2', name: 'Other' })]
       for (let i = 0; i < 31; i++) engine.handle(change({ kinds: ['note.changed'] }))
       engine.handle(change())
 
-      expect(runs).toHaveLength(30)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runs.filter((run) => run.rule === 'r1')).toHaveLength(30)
+      expect(runs.filter((run) => run.rule === 'r2')).toHaveLength(1)
       expect(notices).toHaveLength(1)
       expect(notices[0]).toContain('Log it')
+      expect(notices[0]).toContain(change().path)
     })
   })
 })

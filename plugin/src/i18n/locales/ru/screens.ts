@@ -1415,6 +1415,8 @@ export const screens = {
   'screens.savedKey.persistence':
     'Не удалось сохранить разрешение для ключа. Новое разрешение не выдано; проверьте место на устройстве и повторите.',
   'screens.automation.failed': 'Автоматизация «{name}» не сработала: {reason}',
+  'screens.automation.paused':
+    'Автоматизация «{name}» приостановлена: слишком много запусков, последний — для {path}. Чтобы возобновить её, измените правило.',
   'screens.calendarFeed.linkRefused':
     'Календарь отклонил ссылку ({status}). Возможно, её сбросили; скопируйте ссылку заново.',
   'screens.calendarFeed.loginRefused':

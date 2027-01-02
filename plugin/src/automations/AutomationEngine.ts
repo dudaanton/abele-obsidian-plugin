@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   isTaskKind,
   type AutomationEvent,
@@ -12,13 +13,14 @@ import {
  * Everything that keeps automations safe is here, away from Obsidian so it can be tested:
  * a rule never answers its own write, a chain of rules setting each other off stops after
  * three, one note is not run for more often than its rule allows, and a burst of runs that can
- * only be a loop pauses all of them.
+ * be a loop pauses its rule.
  */
 
 /** A rule set off by a rule set off by a rule is as deep as it goes. */
 export const MAX_CHAIN = 3
-/** More runs of one rule than this in a minute, over all notes, is taken for a loop. */
-export const MAX_RUNS_PER_MINUTE = 30
+const MAX_PER_NOTE = 30
+const MAX_PER_RULE = 5000
+const CONCURRENCY = 4
 
 export interface EngineDeps {
   rules(): AutomationRule[]
@@ -70,9 +72,13 @@ export function ruleMatches(rule: AutomationRule, change: NoteChange): boolean {
 }
 
 interface Slot {
-  last: number
   pending: NoteChange | null
-  timer: number | null
+  timer: number
+}
+
+interface RuleRuns {
+  entries: { at: number; path: string }[]
+  byPath: Map<string, number>
 }
 
 /** Several changes waited out as one: from the first one's before to the last one's after. */
@@ -88,9 +94,10 @@ function fold(first: NoteChange, next: NoteChange): NoteChange {
 
 export class AutomationEngine {
   private slots = new Map<string, Slot>()
-  /** When each rule ran in the last minute: several busy rules are not one running away. */
-  private recent = new Map<string, number[]>()
-  private paused = false
+  private recent = new Map<string, RuleRuns>()
+  private paused = new Set<string>()
+  private queue: { rule: AutomationRule; change: NoteChange }[] = []
+  private active = 0
 
   constructor(private readonly deps: EngineDeps) {}
 
@@ -101,7 +108,7 @@ export class AutomationEngine {
       return
     }
     for (const rule of this.deps.rules()) {
-      if (change.chain.includes(rule.id)) continue
+      if (this.paused.has(rule.id) || change.chain.includes(rule.id)) continue
       if (!ruleMatches(rule, change)) continue
       this.throttle(rule, change)
     }
@@ -109,7 +116,8 @@ export class AutomationEngine {
 
   /** Lifts a pause and forgets the per-note waits: the rules were just changed. */
   reset(): void {
-    this.paused = false
+    this.queue = []
+    this.paused.clear()
     this.recent.clear()
     for (const slot of this.slots.values()) if (slot.timer) window.clearTimeout(slot.timer)
     this.slots.clear()
@@ -120,62 +128,89 @@ export class AutomationEngine {
   }
 
   private throttle(rule: AutomationRule, change: NoteChange): void {
-    const key = `${rule.id}\u0000${change.path}`
     const ms = rule.throttleSeconds * 1000
-    const now = Date.now()
-    const slot = this.slots.get(key)
-
-    if (!ms || !slot || now - slot.last >= ms) {
-      if (ms) this.slots.set(key, { last: now, pending: null, timer: null })
-      this.fire(rule, change)
-      return
+    if (ms > 0) {
+      const key = `${rule.id}\u0000${change.path}`
+      const existing = this.slots.get(key)
+      if (existing) {
+        existing.pending = existing.pending ? fold(existing.pending, change) : change
+        return
+      }
+      const slot: Slot = {
+        pending: null,
+        timer: window.setTimeout(() => {
+          this.slots.delete(key)
+          const current = this.deps.rules().find((candidate) => candidate.id === rule.id)
+          if (
+            slot.pending &&
+            current &&
+            !this.paused.has(rule.id) &&
+            this.deps.canRun() &&
+            ruleMatches(current, slot.pending)
+          ) {
+            this.throttle(current, slot.pending)
+          }
+        }, ms),
+      }
+      this.slots.set(key, slot)
     }
-
-    slot.pending = slot.pending ? fold(slot.pending, change) : change
-    if (slot.timer) return
-    slot.timer = window.setTimeout(
-      () => {
-        slot.timer = null
-        const waited = slot.pending
-        slot.pending = null
-        if (!waited) return
-        slot.last = Date.now()
-        // The rule may have been changed or switched off while this waited.
-        const current = this.deps.rules().find((r) => r.id === rule.id)
-        if (current && this.deps.canRun() && ruleMatches(current, waited)) {
-          this.fire(current, waited)
-        }
-      },
-      slot.last + ms - now
-    )
+    this.queue.push({ rule, change })
+    this.drain()
   }
 
-  private fire(rule: AutomationRule, change: NoteChange): void {
-    if (this.paused) return
-
-    const now = Date.now()
-    const recent = (this.recent.get(rule.id) ?? []).filter((at) => now - at < 60_000)
-    if (recent.length >= MAX_RUNS_PER_MINUTE) {
-      this.paused = true
-      this.deps.notify(
-        `Abele paused automations: "${rule.name || rule.scriptName}" ran more than ` +
-          `${MAX_RUNS_PER_MINUTE} times within a minute, ` +
-          'which looks like a loop. They start again when an automation is changed in ' +
-          'settings, or when Obsidian restarts. Script runs lists what ran.'
-      )
-      return
+  private drain(): void {
+    while (this.active < CONCURRENCY && this.queue.length && this.deps.canRun()) {
+      const { rule, change } = this.queue.shift()
+      if (this.paused.has(rule.id) || !this.admit(rule, change.path)) continue
+      this.active++
+      void this.run(rule, change).finally(() => {
+        this.active--
+        this.drain()
+      })
     }
-    recent.push(now)
-    this.recent.set(rule.id, recent)
+  }
 
+  private admit(rule: AutomationRule, path: string): boolean {
+    const now = Date.now()
+    let recent = this.recent.get(rule.id)
+    if (!recent) {
+      recent = { entries: [], byPath: new Map() }
+      this.recent.set(rule.id, recent)
+    }
+    while (recent.entries.length && recent.entries[0].at <= now - 60_000) {
+      const expired = recent.entries.shift().path
+      const count = recent.byPath.get(expired)
+      if (count === 1) recent.byPath.delete(expired)
+      else recent.byPath.set(expired, count - 1)
+    }
+    const count = recent.byPath.get(path) ?? 0
+    if (count >= MAX_PER_NOTE || recent.entries.length >= MAX_PER_RULE) {
+      this.paused.add(rule.id)
+      this.recent.delete(rule.id)
+      this.deps.notify(
+        t('screens.automation.paused', {
+          name: rule.name || rule.scriptName,
+          path,
+        })
+      )
+      return false
+    }
+    recent.entries.push({ at: now, path })
+    recent.byPath.set(path, count + 1)
+    return true
+  }
+
+  private async run(rule: AutomationRule, change: NoteChange): Promise<void> {
     const { chain, ...rest } = change
     const event: AutomationEvent = {
       ...rest,
       kind: rule.event,
       rule: { id: rule.id, name: rule.name },
     }
-    void this.deps.run(rule, event, [...chain, rule.id]).catch((err) => {
+    try {
+      await this.deps.run(rule, event, [...chain, rule.id])
+    } catch (err) {
       console.error(`[Abele] automation "${rule.name}" failed`, err)
-    })
+    }
   }
 }

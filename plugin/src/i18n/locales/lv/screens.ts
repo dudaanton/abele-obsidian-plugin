@@ -1364,6 +1364,8 @@ export const screens = {
   'screens.savedKey.persistence':
     'Neizdevās saglabāt atslēgas atļauju. Jauna atļauja nav apstiprināta; pārbaudiet krātuvi un mēģiniet vēlreiz.',
   'screens.automation.failed': 'Automatizācija “{name}” neizdevās: {reason}',
+  'screens.automation.paused':
+    'Automatizācija “{name}” apturēta pēc pārāk daudzām izpildēm pie {path}. Lai to atsāktu, rediģējiet kārtulu.',
   'screens.calendarFeed.linkRefused':
     'Kalendārs noraidīja saiti ({status}). Iespējams, tā ir atiestatīta; nokopējiet to vēlreiz.',
   'screens.calendarFeed.loginRefused':

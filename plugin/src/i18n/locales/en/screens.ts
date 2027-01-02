@@ -1300,6 +1300,8 @@ export const screens = {
   'screens.savedKey.persistence':
     'Could not save key permission. No new permission was confirmed; check storage and retry.',
   'screens.automation.failed': 'Automation "{name}" failed: {reason}',
+  'screens.automation.paused':
+    'Automation “{name}” paused after too many runs at {path}. Edit the rule to resume it.',
   'screens.calendarFeed.linkRefused':
     'The calendar refused the link ({status}). It may have been reset; copy it again.',
   'screens.calendarFeed.loginRefused':

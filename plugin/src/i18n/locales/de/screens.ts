@@ -1359,6 +1359,8 @@ export const screens = {
   'screens.savedKey.persistence':
     'Die Schlüsselberechtigung konnte nicht gespeichert werden. Es wurde keine neue Berechtigung bestätigt; prüfen Sie den Speicher und versuchen Sie es erneut.',
   'screens.automation.failed': 'Automatisierung „{name}“ ist fehlgeschlagen: {reason}',
+  'screens.automation.paused':
+    'Automatisierung „{name}“ wurde nach zu vielen Ausführungen bei {path} pausiert. Bearbeite die Regel, um sie fortzusetzen.',
   'screens.calendarFeed.linkRefused':
     'Der Kalender hat den Link abgelehnt ({status}). Möglicherweise wurde er zurückgesetzt; kopieren Sie ihn erneut.',
   'screens.calendarFeed.loginRefused':

@@ -1381,6 +1381,8 @@ export const screens = {
   'screens.savedKey.persistence':
     'No se pudo guardar el permiso de la clave. No se confirmó ningún permiso nuevo; revisa el almacenamiento e inténtalo de nuevo.',
   'screens.automation.failed': 'La automatización «{name}» falló: {reason}',
+  'screens.automation.paused':
+    'La automatización «{name}» se pausó tras demasiadas ejecuciones en {path}. Edita la regla para reanudarla.',
   'screens.calendarFeed.linkRefused':
     'El calendario rechazó el enlace ({status}). Puede que se haya restablecido; cópialo de nuevo.',
   'screens.calendarFeed.loginRefused':

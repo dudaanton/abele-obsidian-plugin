@@ -5104,6 +5104,11 @@
     "context": "A script that runs by itself",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.automation.paused": {
+    "englishHash": "047d578d707f1331859598c9566faf069c701edfb546a0e65740bdab922cc2fb",
+    "context": "A rule paused by the automation loop guard, naming the last note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.calendarFeed.linkRefused": {
     "englishHash": "b09741e6f3edf8cf33d722f65cc659f9da379956978cec4aa248022999c3aac4",
     "context": "Why a calendar could not be read",
