@@ -85,6 +85,23 @@ describe('the automations behind a write', () => {
     expect(writes.originOf(path, a().stat, 'sample personal').chain).toEqual([])
   })
 
+  it('attributes changed frontmatter and leaves a no-op property callback unattributed', async () => {
+    const path = a().path
+    writes.markChain(path, ['hook'])
+    await app.fileManager.processFrontMatter(a(), (properties) => {
+      properties.sample = 'written'
+    })
+    writes.markChain(path, ['noop'])
+    await app.fileManager.processFrontMatter(a(), () => {})
+    expect(
+      writes.originOf(path, { ...a().stat, mtime: a().stat.mtime + 1 }, 'sample data', {
+        before: { type: 'note' },
+        after: { type: 'note', sample: 'written' },
+        bodyChanged: false,
+      }).chain
+    ).toEqual(['hook'])
+  })
+
   it('expires an unindexed script write', async () => {
     const path = a().path
     writes.markChain(path, ['hook'])

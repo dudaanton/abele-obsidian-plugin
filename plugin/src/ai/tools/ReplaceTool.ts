@@ -31,6 +31,7 @@ interface ActionParam {
 export function createReplaceTool(opts?: {
   skipScope?: boolean
   scriptAuthor?: boolean
+  onWrite?: (path: string) => void
 }): AgentTool {
   return {
     name: 'replace',
@@ -156,6 +157,7 @@ export function createReplaceTool(opts?: {
       const fmChanged = JSON.stringify(frontmatter) !== JSON.stringify(newFrontmatter)
       if (fmChanged) {
         signal?.throwIfAborted()
+        opts?.onWrite?.(file.path)
         await app.fileManager.processFrontMatter(file, (fm) => {
           signal?.throwIfAborted()
           if (JSON.stringify({ ...fm }) !== JSON.stringify(frontmatter)) othersWrote = true
@@ -183,6 +185,7 @@ export function createReplaceTool(opts?: {
             },
             {
               signal,
+              onWrite: () => opts?.onWrite?.(file.path),
               beforeWrite: (text) =>
                 noteFileToolScriptWrite(
                   app,

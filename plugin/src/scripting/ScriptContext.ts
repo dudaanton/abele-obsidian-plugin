@@ -273,7 +273,7 @@ export function buildScriptContext(opts: {
   const copyTool = createCopyFileTool(skipScope)
   const lsTool = createLsTool(skipScope)
   const findTool = createFindTool(skipScope)
-  const replaceTool = createReplaceTool(skipScope)
+  const replaceTool = createReplaceTool({ ...skipScope, onWrite: wrote })
   const applyTemplateTool = createApplyTemplateTool()
   const listTemplatesTool = createListTemplatesTool()
   const generateImageTool = createGenerateImageTool()
@@ -555,7 +555,6 @@ export function buildScriptContext(opts: {
         directory?: string
       }>
     ): Promise<string> {
-      wrote(path)
       return call(replaceTool, { path, actions }, s)
     },
 

@@ -1,5 +1,5 @@
 import type { App, FileStats, TAbstractFile, TFile } from 'obsidian'
-import type { ChangeOrigin } from './types'
+import type { ChangeOrigin, Frontmatter, NoteChange } from './types'
 import { contentHash } from '@/ai/readGuard'
 
 /**
@@ -47,13 +47,22 @@ interface Mark {
 interface WrittenVersion {
   until: number
   chain: string[]
-  content: string
+  content?: string
+  properties?: { before: string; after: string }
   stamp?: Pick<FileStats, 'mtime' | 'size'>
 }
 
 const RETAIN_MS = 60_000
 const MAX_PATHS = 8192
 const MAX_VERSIONS = 64
+const propertyHash = (value: Frontmatter) =>
+  contentHash(
+    JSON.stringify(
+      Object.entries(value)
+        .filter(([key]) => key !== 'position')
+        .sort(([a], [b]) => a.localeCompare(b))
+    )
+  )
 
 export const pathOf = (arg: unknown): string | null => {
   if (typeof arg === 'string') return arg
@@ -94,7 +103,8 @@ export class LocalWrites {
   originOf(
     path: string,
     version?: Pick<FileStats, 'mtime' | 'size'>,
-    data?: string
+    data?: string,
+    change?: Pick<NoteChange, 'before' | 'after' | 'bodyChanged'>
   ): { origin: ChangeOrigin; chain: string[] } {
     const mark = this.marks.get(path)
     const versions = this.versions.get(path)
@@ -104,12 +114,19 @@ export class LocalWrites {
     }
     if (version && versions?.length) {
       const content = data === undefined ? undefined : contentHash(data)
+      const properties =
+        change?.before && change.after && !change.bodyChanged
+          ? { before: propertyHash(change.before), after: propertyHash(change.after) }
+          : undefined
       const index = versions.findLastIndex(
         (write) =>
           write.until > Date.now() &&
           (content === undefined
             ? write.stamp?.mtime === version.mtime && write.stamp.size === version.size
-            : write.content === content)
+            : write.content === content ||
+              (!!properties &&
+                write.properties?.before === properties.before &&
+                write.properties.after === properties.after))
       )
       if (index >= 0) {
         const [write] = versions.splice(index, 1)
@@ -171,14 +188,19 @@ export class LocalWrites {
           }
           return claimed
         }
-        const finish = (claimed: [string, Mark][], content: string | undefined) => {
+        const finish = (
+          claimed: [string, Mark][],
+          content?: string,
+          properties?: WrittenVersion['properties']
+        ) => {
           for (const [path, mark] of claimed) {
             if (this.marks.get(path) === mark) this.marks.delete(path)
-            if (content === undefined || !this.active) continue
+            if ((content === undefined && !properties) || !this.active) continue
             const stat = (app.vault.getAbstractFileByPath(path) as TFile | null)?.stat
             const writes = this.versions.get(path) ?? []
             writes.push({
-              content: contentHash(content),
+              content: content === undefined ? undefined : contentHash(content),
+              properties,
               until: Date.now() + RETAIN_MS,
               chain: mark.chain,
               stamp: stat && { mtime: stat.mtime, size: stat.size },
@@ -191,6 +213,7 @@ export class LocalWrites {
         // Preserve the receiver and return value of the original method.
         const wrapper: Method = function (this: unknown, ...args: unknown[]) {
           const claimed = markArgs(args)
+          let properties: WrittenVersion['properties']
           let content =
             (name === 'modify' || name === 'create') && typeof args[1] === 'string'
               ? args[1]
@@ -203,11 +226,20 @@ export class LocalWrites {
               return next
             }
           }
+          if (claimed.length && name === 'processFrontMatter' && typeof args[1] === 'function') {
+            const transform = args[1] as (source: Frontmatter) => void
+            args[1] = (source: Frontmatter) => {
+              const before = propertyHash(source)
+              transform(source)
+              const after = propertyHash(source)
+              if (before !== after) properties = { before, after }
+            }
+          }
           try {
             const result = (original as Method).apply(this, args)
             if (claimed.length) {
               void Promise.resolve(result).then(
-                () => finish(claimed, content),
+                () => finish(claimed, content, properties),
                 () => finish(claimed, undefined)
               )
             }
