@@ -20,6 +20,7 @@ export const OPENING_HISTORY = 'abele-external-last-opened-v1'
 export const OPENING_PREFIX = 'opening:'
 export const isOpeningHistory = (value: unknown): value is Record<string, number> =>
   object(value) &&
+  Object.prototype.toString.call(value) === '[object Object]' &&
   Object.values(value).every((time) => typeof time === 'number' && Number.isFinite(time))
 export const hostJournalId = (entry: {
   owner?: string
@@ -59,7 +60,11 @@ const object = (value: unknown): value is Record<string, unknown> =>
 
 export function splitHostValue(key: string, value: unknown): Map<string, unknown> {
   const rows = new Map<string, unknown>()
-  if (key === OPENING_HISTORY && (value == null || isOpeningHistory(value))) {
+  if (key === OPENING_HISTORY) {
+    if (value != null && !isOpeningHistory(value)) {
+      rows.set(HEADER, { kind: 'value', value })
+      return rows
+    }
     rows.set(HEADER, { kind: 'opening-history' })
     if (value)
       for (const [path, time] of Object.entries(value)) rows.set(OPENING_PREFIX + path, time)

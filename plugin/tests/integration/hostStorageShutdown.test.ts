@@ -6,9 +6,74 @@ import { retireHostStorage } from '@/sync/hostStorageShutdown'
 import { pendingTeardown } from '@/sync/teardownBarrier'
 import * as snapshotRetry from '@/sync/hostSnapshotRetry'
 import { hostChanges } from '@/sync/hostSyncRecords'
-import { openHostDatabase, STORE } from '@/sync/hostSyncSchema'
+import { openHostDatabase, RECORDS, recordKey, STORE } from '@/sync/hostSyncSchema'
 import { wait } from '@/sync/idbRequests'
 import { deferred } from '../helpers/deferred'
+import { readOpeningHistory } from '@/sync/external/openingHistory'
+
+it('retains a malformed opening history across reopen for fail-closed readers', async () => {
+  const factory = new IDBFactory()
+  const app = { loadLocalStorage: () => null, saveLocalStorage: () => {} }
+  const namespace = 'sample-invalid-opening'
+  const original = await HostSyncStorage.open(factory, namespace, app)
+  try {
+    original.saveLocalStorage('abele-external-last-opened-v1', new Date(123))
+    await original.flush()
+    expect(() => readOpeningHistory(original)).toThrow()
+  } finally {
+    original.close()
+  }
+  const reopened = await HostSyncStorage.open(factory, namespace, app)
+  try {
+    expect(() => readOpeningHistory(reopened)).toThrow()
+  } finally {
+    reopened.close()
+  }
+})
+
+it('replays a legacy opening snapshot before migrating to individual records', async () => {
+  const factory = new IDBFactory()
+  const app = { loadLocalStorage: () => null, saveLocalStorage: () => {} }
+  const namespace = 'sample-opening-upgrade'
+  const key = 'abele-external-last-opened-v1'
+  const original = await HostSyncStorage.open(factory, namespace, app)
+  original.close()
+  const db = await openHostDatabase(factory)
+  const before = { kind: 'document', value: { 'Sample/first.md': 1 } }
+  const after = { kind: 'document', value: { ...before.value, 'Sample/second.md': 2 } }
+  try {
+    await wait(
+      db
+        .transaction(RECORDS, 'readwrite')
+        .objectStore(RECORDS)
+        .put({
+          keyId: recordKey(namespace, key, '!header'),
+          namespace,
+          key,
+          id: '!header',
+          order: 0,
+          value: before,
+        })
+    )
+    await snapshotRetry.stageSnapshotRetry(
+      new ReopeningDatabase(async () => db),
+      namespace,
+      snapshotRetry.SNAPSHOT_RETRY_PREFIX + 'sample-legacy',
+      [{ key, id: '!header', before, after }]
+    )
+    const migrated = await HostSyncStorage.open(factory, namespace, app)
+    try {
+      expect(migrated.loadLocalStorage(key)).toEqual(after.value)
+      migrated.recordOpening('Sample/third.md', 3)
+      await migrated.flush()
+      expect(await migrated.readValue(key)).toEqual({ ...after.value, 'Sample/third.md': 3 })
+    } finally {
+      migrated.close()
+    }
+  } finally {
+    db.close()
+  }
+})
 
 it.each(['commit', 'receipt'])(
   'reopens and recovers snapshots after a shutdown %s fails',
@@ -197,7 +262,7 @@ it.each([false, true])(
       ).toMatchObject({
         changes,
         reason: 'concurrent snapshot changed',
-        current: [expect.objectContaining({ value: { kind: 'document', value: { sample: 3 } } })],
+        current: [expect.objectContaining({ id: 'opening:sample', value: 3 })],
       })
     } finally {
       db.close()
