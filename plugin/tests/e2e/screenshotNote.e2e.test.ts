@@ -28,7 +28,7 @@ function solidBitmap(red: number, green: number, blue: number) {
   return image
 }
 
-async function verify(fallback: boolean) {
+async function verify(fallback: boolean, popout = false) {
   const cover = [26, 160, 96]
   const gallery = [221, 100, 34]
   const server = createServer((request, response) => {
@@ -63,11 +63,12 @@ async function verify(fallback: boolean) {
         '(async () => {' +
           SCRIPT +
           '\nreturn run(' +
-          JSON.stringify({ fallback, path, note, shots, cover, gallery }) +
+          JSON.stringify({ fallback, popout, path, note, shots, cover, gallery }) +
           ')\n})()'
       )
     )
     expect(result.error).toBeUndefined()
+    if (popout) expect(result.top.overlayColor).toBeGreaterThan(30)
     expect(result.top.color).toBeGreaterThan(30)
     expect(result.scrolled.color).toBeGreaterThan(30)
     expect(result.top.missingInk).toBeLessThan(12)
@@ -94,6 +95,7 @@ function browserScript() {
     const remote = host.require('@electron/remote')
     const file = await app.vault.create(options.path, options.note)
     let tab: any
+    let overlay: HTMLElement | undefined
     const attachments = new Set<any>()
     try {
       cfg.propertyWidgets = true
@@ -101,7 +103,7 @@ function browserScript() {
       app.vault.setConfig('propertiesInDocument', 'visible')
       await cfg.saveSettings()
       // Kept in the emitted scope alongside this function.
-      tab = createTab(app.workspace)
+      tab = createTab(app.workspace, options.popout ? 'window' : 'tab')
       await tab.setViewState({
         type: 'markdown',
         state: { file: file.path, mode: 'preview' },
@@ -109,6 +111,16 @@ function browserScript() {
       })
       await app.workspace.revealLeaf(tab)
       const root = tab.view.containerEl as HTMLElement
+      const doc = root.ownerDocument
+      const win = doc.defaultView!
+      if (options.popout && doc === document) throw new Error('Fixture did not open a popout')
+      const captureRemote = options.popout ? (win as any).require('@electron/remote') : remote
+      if (
+        options.popout &&
+        captureRemote.getCurrentWebContents().id === remote.getCurrentWebContents().id
+      ) {
+        throw new Error('Popout and main window resolved to the same web contents')
+      }
       const scope = new api.ScopeResolver()
       scope.addFile(file.path)
       const tool = api.createScreenshotTool(
@@ -142,7 +154,7 @@ function browserScript() {
       const metadata = await need(
         () => root.querySelector<HTMLElement>('.metadata-container') ?? undefined
       )
-      const description = document.createElement('p')
+      const description = doc.createElement('p')
       description.textContent =
         'A sample mosaic assembled from small glazed tiles of different shapes.'
       Object.assign(description.style, {
@@ -156,17 +168,38 @@ function browserScript() {
       metadata.after(description)
       fs.mkdirSync(options.shots, { recursive: true })
 
+      if (options.popout) {
+        // This sits outside the captured leaf. Only native pixels can include it.
+        overlay = doc.createElement('div')
+        const bounds = root.getBoundingClientRect()
+        Object.assign(overlay.style, {
+          position: 'fixed',
+          left: bounds.right - 28 + 'px',
+          top: bounds.top + 8 + 'px',
+          width: '16px',
+          height: '16px',
+          backgroundColor: 'rgb(225, 15, 180)',
+          zIndex: '2147483647',
+          pointerEvents: 'none',
+        })
+        doc.body.append(overlay)
+      }
+
       async function sample(name: string, image: HTMLElement, color: number[], inspect: boolean) {
         const bounds = root.getBoundingClientRect()
         const rect = {
           x: Math.round(Math.max(0, bounds.left)),
           y: Math.round(Math.max(0, bounds.top)),
-          width: Math.round(Math.min(innerWidth, bounds.right) - Math.max(0, bounds.left)),
-          height: Math.round(Math.min(innerHeight, bounds.bottom) - Math.max(0, bounds.top)),
+          width: Math.round(Math.min(win.innerWidth, bounds.right) - Math.max(0, bounds.left)),
+          height: Math.round(Math.min(win.innerHeight, bounds.bottom) - Math.max(0, bounds.top)),
         }
-        const prefix = options.shots + '/' + (options.fallback ? 'phone-clone-' : 'desktop-') + name
+        const prefix =
+          options.shots +
+          '/' +
+          (options.fallback ? 'phone-clone-' : options.popout ? 'popout-' : 'desktop-') +
+          name
         const reference = inspect
-          ? (await remote.getCurrentWebContents().capturePage(rect)).toDataURL()
+          ? (await captureRemote.getCurrentWebContents().capturePage(rect)).toDataURL()
           : ''
         const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
         const saved = result.content[0].text
@@ -226,7 +259,7 @@ function browserScript() {
             [0, 1, 2].some((c) => Math.abs(actual[i + c] - expected[i + c]) > 75)
           const clamp = scan(description.getBoundingClientRect(), differs)
           clampMismatch = clamp.total ? clamp.count / clamp.total : 1
-          const range = document.createRange()
+          const range = doc.createRange()
           range.selectNodeContents(pill)
           const glyphs = range.getBoundingClientRect()
           missingInk = scan({ ...glyphs.toJSON(), left: glyphs.right - 7 }, differs).count
@@ -243,6 +276,11 @@ function browserScript() {
         }
         return {
           color: colored.count,
+          overlayColor: overlay
+            ? scan(overlay.getBoundingClientRect(), (i) =>
+                [225, 15, 180].every((channel, c) => Math.abs(actual[i + c] - channel) <= 5)
+              ).count
+            : 0,
           missingInk,
           edgeMismatch,
           clampMismatch,
@@ -262,6 +300,7 @@ function browserScript() {
     } catch (error) {
       return { error: String(error) }
     } finally {
+      overlay?.remove()
       tab?.detach()
       if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
       for (const attachment of attachments) await app.vault.delete(attachment, true)
@@ -282,12 +321,14 @@ const SCRIPT =
   browserScript.toString() +
   ')()'
 
-declare const createTab: (workspace: any) => any
+declare const createTab: (workspace: any, mode: 'window' | 'tab') => any
 
 describe.skipIf(onPhone() || !isObsidianRunning() || !hasTestApi())(
   'visible note screenshot',
   () => {
     it('uses native pixels at the top and after scrolling', () => verify(false), 180_000)
+
+    it('captures native pixels from the popout renderer', () => verify(false, true), 180_000)
 
     it('preserves visible content with the phone-sized clone fallback', async () => {
       try {
