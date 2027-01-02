@@ -82,6 +82,7 @@ interface PendingWake {
   running: boolean
   started: number
   failures: number
+  refusals?: number
 }
 
 export class FileTriggers {
@@ -236,7 +237,10 @@ export class FileTriggers {
           }
         : change
     )
-    if (!pending.running && (!pending.failures || pending.timer === undefined)) {
+    if (
+      !pending.running &&
+      ((!pending.failures && !pending.refusals) || pending.timer === undefined)
+    ) {
       pending.failures = 0
       window.clearTimeout(pending.timer)
       this.schedule(pending, Math.max(0, Math.min(500, pending.started + 2000 - Date.now())))
@@ -310,6 +314,7 @@ export class FileTriggers {
         current.map(({ event }) => event),
         batch
       ).catch((error: unknown) => {
+        pending.refusals = 0
         pending.failures++
         delay = pending.failures <= 5 ? 1000 * 2 ** (pending.failures - 1) : 0
         console.debug(
@@ -320,10 +325,11 @@ export class FileTriggers {
         return false as const
       })
       if (delay === 500) {
+        pending.failures = 0
         if (delivered === false) {
-          pending.failures++
-          delay = Math.min(60_000, 1000 * 2 ** Math.min(6, pending.failures - 1))
-        } else pending.failures = 0
+          pending.refusals = (pending.refusals ?? 0) + 1
+          delay = Math.min(60_000, 1000 * 2 ** Math.min(6, pending.refusals - 1))
+        } else pending.refusals = 0
       }
       retry = delivered === false || (!delivered && chat !== pending.chat)
       if (!delivered || this.stopped) return
