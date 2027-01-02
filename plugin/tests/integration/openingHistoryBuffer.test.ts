@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import type { App } from 'obsidian'
 import { expect, it, vi } from 'vitest'
 import { recordExternalOpening } from '@/sync/external/fileAccess'
@@ -32,5 +32,36 @@ it('buffers openings and merges two windows in the legacy format at shutdown', a
     clock.mockRestore()
     a.close()
     b.close()
+  }
+})
+
+it('publishes the buffered history after a minute even if a settings draft changes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const key = 'abele-external-last-opened-v1'
+  const app = { vault: {}, loadLocalStorage: () => null, saveLocalStorage: () => {} }
+  const host = await HostSyncStorage.open(new IDBFactory(), 'sample-timed-openings', app)
+  const put = IDBObjectStore.prototype.put
+  const rows = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    row,
+    id
+  ) {
+    if (row.key === key) host.saveLocalStorage('abele-sync-settings-sections-v1', { sample: true })
+    return put.call(this, row, id)
+  })
+  try {
+    recordExternalOpening(app as unknown as App, 'Sample/timed.md')
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(await host.readValue(key)).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await host.readRecord(key, '!header')).toMatchObject({
+      value: { 'Sample/timed.md': expect.any(Number) },
+    })
+    await host.flush()
+    expect(readOpeningHistory(host)).toHaveProperty(['Sample/timed.md'], expect.any(Number))
+  } finally {
+    rows.mockRestore()
+    host.close()
+    vi.useRealTimers()
   }
 })

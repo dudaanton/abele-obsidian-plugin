@@ -159,6 +159,7 @@ export class HostSyncStorage implements LocalStorage {
   private savingOpenings = new Map<string, number>()
   private openingTimer?: number
   private openingFlush?: Promise<void>
+  private openingDraftVersion = 0
   private closed = false
   private shuttingDown = false
   get isClosed(): boolean {
@@ -248,6 +249,7 @@ export class HostSyncStorage implements LocalStorage {
     if (this.closed) throw new Error('Sync host storage is closed')
     if (this.shuttingDown) throw new Error('Sync host storage is shutting down')
     if (this.values.has(key)) {
+      if (key === openingHistoryKey) this.openingDraftVersion++
       const knownHint = this.journalHints.has(key)
       this.materializeHint(key)
       this.draftVersion++
@@ -395,7 +397,7 @@ export class HostSyncStorage implements LocalStorage {
     this.openings.set(path, Math.max(time, this.openings.get(path) ?? -Infinity))
     this.openingTimer ??= window.setTimeout(() => {
       this.openingTimer = undefined
-      this.openingFlush = this.flushOpenings()
+      this.openingFlush = (this.openingFlush ?? Promise.resolve()).then(() => this.flushOpenings())
     }, 60_000)
   }
 
@@ -411,7 +413,7 @@ export class HostSyncStorage implements LocalStorage {
     const batch = this.openings
     this.openings = new Map()
     this.savingOpenings = batch
-    const version = this.draftVersion
+    const version = this.openingDraftVersion
     try {
       const merged = await this.database.transaction(
         RECORDS,
@@ -430,7 +432,10 @@ export class HostSyncStorage implements LocalStorage {
           return value
         }
       )
-      if (version === this.draftVersion) this.setView(openingHistoryKey, merged)
+      if (version === this.openingDraftVersion) {
+        this.draftVersion++
+        this.setView(openingHistoryKey, merged)
+      }
     } catch (error) {
       console.debug('External opening history flush skipped', error)
     } finally {
