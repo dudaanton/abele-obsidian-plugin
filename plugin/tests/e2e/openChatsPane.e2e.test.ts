@@ -113,6 +113,9 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('Open chats pane', () => 
           thinkingSession.streamingThinking.value = 'Fixture reasoning should stay out of navigation'
           writingSession.streamingContent.value = 'Sample partial reply'
           const [approval, approvalSession] = await create('Sample approval')
+          approvalSession.appendChatMessage({ id: 'sample-approval-call', role: 'tool-call', toolCallId: 'sample-approval',
+            toolName: 'read_file', toolStatus: 'pending', content: '', timestamp: Date.now() })
+          approvalSession.updateVisibleMessages()
           approvalSession.pendingToolCalls.value = [{ id: 'sample-approval', name: 'read_file', arguments: {} }]
           const [question, questionSession] = await create('Sample question')
           questionSession.pendingQuestions.value = { questions: [{ question: 'Choose a sample option?', options: ['Sample option'] }],
