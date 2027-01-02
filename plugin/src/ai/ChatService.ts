@@ -4,7 +4,7 @@ import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
 import { TabIntentQueue, type TabIntent } from './TabIntentQueue'
-import { ref, computed, shallowRef, toRaw, watch } from 'vue'
+import { ref, computed, shallowReactive, shallowRef, toRaw, watch } from 'vue'
 import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatFileLoads } from './service/ChatFileLoads'
@@ -87,7 +87,7 @@ export class ChatService {
   private readonly presentationGuards = new WeakMap<() => boolean, TabIntent>()
   private readonly contextualLoads = new WeakMap<TFile, TabIntent>()
   private readonly releaseSaves = new WeakMap<ChatSession, Promise<void>>()
-  private readonly tabReservations = new Set<ChatSession>()
+  private readonly tabReservations = shallowReactive(new Set<ChatSession>())
   private readonly tabUse = new Map<string, number>()
   private tabUseClock = 0
   /** Chat files being read or opened, one shared read per file. */

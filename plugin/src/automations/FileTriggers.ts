@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+
 export interface FileChange {
   kind: 'created' | 'modified' | 'deleted' | 'renamed'
   path: string
@@ -73,6 +75,7 @@ export interface QueuedFileChange {
 
 export interface FileWakeBatch {
   current(): QueuedFileChange[]
+  retryWhen?(available: () => boolean): void
 }
 
 interface PendingWake {
@@ -82,6 +85,7 @@ interface PendingWake {
   running: boolean
   started: number
   failures: number
+  stopWaiting?: () => void
   refusals?: number
 }
 
@@ -289,10 +293,16 @@ export class FileTriggers {
   }
 
   private async flush(pending: PendingWake): Promise<void> {
+    pending.stopWaiting?.()
+    pending.stopWaiting = undefined
     pending.running = true
     const snapshot = new Map(pending.changes)
     const chat = pending.chat
+    let available: (() => boolean) | undefined
     const batch: FileWakeBatch = {
+      retryWhen: (condition) => {
+        available = condition
+      },
       current: () => {
         if (this.stopped || chat !== pending.chat) return []
         const ids = new Set(
@@ -362,6 +372,17 @@ export class FileTriggers {
         if (pending.changes.size) {
           pending.started = Date.now()
           if (delay) this.schedule(pending, delay)
+          if (retry && available) {
+            pending.stopWaiting = watch(
+              available,
+              (ready) => {
+                if (!ready || this.stopped) return
+                window.clearTimeout(pending.timer)
+                this.schedule(pending, 0)
+              },
+              { immediate: true }
+            )
+          }
         } else this.pending.delete(pending.chat)
         // Asking a busy chat again changes nothing. What was delivered is taken off at once, or
         // a restart would have the chat told of it twice.
@@ -382,7 +403,10 @@ export class FileTriggers {
     this.writePending()
     this.stopped = true
     window.clearTimeout(this.saveTimer)
-    for (const pending of this.pending.values()) window.clearTimeout(pending.timer)
+    for (const pending of this.pending.values()) {
+      window.clearTimeout(pending.timer)
+      pending.stopWaiting?.()
+    }
     this.pending.clear()
   }
 }

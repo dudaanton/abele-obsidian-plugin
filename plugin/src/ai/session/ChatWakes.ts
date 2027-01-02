@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import { nanoid } from 'nanoid'
 import type { LetterChat } from '@/chats/chatLetters'
 import { NodeService } from '@/node/NodeService'
@@ -115,7 +115,7 @@ export class ChatWakes {
   fileTriggerChain: string[] = []
   automaticTurn = false
   readonly backgroundWakeChecks = new WeakMap<DelegationWakeFence, () => boolean>()
-  private automaticWakeAdmitting = false
+  private readonly automaticWakeAdmitting = ref(false)
   /** A letter uses this conversation's own tools, agent and approval queue. */
   private receivingLetter = false
 
@@ -177,8 +177,8 @@ export class ChatWakes {
     deliver: (wake: DelegationWakeFence) => T | Promise<T>
   ): Promise<T | false | undefined> {
     if (this.host.destroyed || this.delegationWakeStopped) return
-    if (this.automaticWakeAdmitting || this.fileWakeBlocked) return false
-    this.automaticWakeAdmitting = true
+    if (this.automaticWakeAdmitting.value || this.fileWakeBlocked) return false
+    this.automaticWakeAdmitting.value = true
     try {
       const wake: DelegationWakeFence = {
         sessionId: this.host.id,
@@ -190,7 +190,7 @@ export class ChatWakes {
       if (this.fileWakeBlocked) return false
       return await deliver(wake)
     } finally {
-      this.automaticWakeAdmitting = false
+      this.automaticWakeAdmitting.value = false
     }
   }
 
@@ -229,7 +229,12 @@ export class ChatWakes {
       this.host.getToolMode('set_file_trigger') === 'off'
     )
       return
-    return this.host.admitAutomaticWake((wake) => this.deliverFileWake(wake, changes, batch))
+    const delivered = await this.host.admitAutomaticWake((wake) =>
+      this.deliverFileWake(wake, changes, batch)
+    )
+    if (delivered === false)
+      batch?.retryWhen?.(() => !this.automaticWakeAdmitting.value && !this.fileWakeBlocked)
+    return delivered
   }
 
   private deliverFileWake(

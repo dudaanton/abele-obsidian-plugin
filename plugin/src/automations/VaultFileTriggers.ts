@@ -65,9 +65,21 @@ export function startVaultFileTriggers(app: App, ready = () => true): () => void
       if (!session) {
         const file = app.vault.getAbstractFileByPath(chat)
         if (!(file instanceof TFile)) return
-        if (!service.canCreateTab || (await deferRecovery(app, file))) return false
+        const opened = () => {
+          void service.tabOrder.value
+          return !!service.getSessionByFile(chat)
+        }
+        if (!service.canCreateTab) {
+          batch.retryWhen?.(() => service.canCreateTab || opened())
+          return false
+        }
+        if (await deferRecovery(app, file)) {
+          batch.retryWhen?.(opened)
+          return false
+        }
         await service.openChatFile(file, () => current === triggers)
         session = service.getSessionByFile(chat)
+        if (!session) batch.retryWhen?.(opened)
       }
       if (current === triggers) return session ? session.wakeForFileTriggers(changes, batch) : false
     },

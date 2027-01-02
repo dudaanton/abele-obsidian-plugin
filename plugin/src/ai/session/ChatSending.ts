@@ -161,7 +161,10 @@ export interface SendingHost {
  * It owns the queue and the attachment preparation Stop can cancel.
  */
 export class ChatSending implements QueueHolder {
-  activeMessageTurns = 0
+  private readonly messageTurns = ref(0)
+  get activeMessageTurns(): number {
+    return this.messageTurns.value
+  }
   /** Counts the sends that got past every refusal: the message is in the chat or its queue. */
   private sendsTaken = 0
   /** Attachment preparation owns no visible bubbles or history until the batch commits. */
@@ -657,7 +660,7 @@ export class ChatSending implements QueueHolder {
       this.host.wakes.fileTriggerChain = [
         ...(causalChain ?? delegationWake?.fileTriggerChain ?? []),
       ]
-    this.activeMessageTurns++
+    this.messageTurns.value++
     const started = this.host.holdTurnStart()
     const consumeQueuedWake = () => {
       if (!delegationWake || !queuedId) return
@@ -747,7 +750,7 @@ export class ChatSending implements QueueHolder {
       await this.host.afterTurn()
     } finally {
       started()
-      this.activeMessageTurns--
+      this.messageTurns.value--
       this.host.approvals.endTurnPolicy()
       // Whatever became of the turn — an answer, a bare tool call, an error, a title that
       // failed to generate — what was typed while it ran is what comes next.
@@ -1232,7 +1235,7 @@ export class ChatSending implements QueueHolder {
     this.host.turnPolicy.set(policy)
 
     this.acceptUserFileTriggerMessage(bubble)
-    this.activeMessageTurns++
+    this.messageTurns.value++
     const started = this.host.holdTurnStart()
     try {
       this.transcript.rememberInternal(await this.modelMessage(bubble))
@@ -1248,7 +1251,7 @@ export class ChatSending implements QueueHolder {
       await this.host.afterTurn()
     } finally {
       started()
-      this.activeMessageTurns--
+      this.messageTurns.value--
       this.host.approvals.endTurnPolicy()
       await this.drainQueue()
     }

@@ -420,6 +420,38 @@ it('delivers batched file changes in a new turn after this chat becomes idle', a
   }
 })
 
+it('delivers promptly after a chat has refused several file wakes', async () => {
+  const calls = fakeLoop(() => false)
+  const send = vi.spyOn(session, 'sendMessage')
+  const wake = vi.spyOn(session, 'wakeForFileTriggers')
+  const path = 'Sample/note.md'
+  session.scopeResolver.addFile(path)
+  session.isStreaming.value = true
+
+  vi.useFakeTimers()
+  const triggers = new FileTriggers(
+    [],
+    () => {},
+    (_chat, changes, batch) => session.wakeForFileTriggers(changes, batch)
+  )
+  try {
+    triggers.add('sample-chat', [path])
+    triggers.receive({ kind: 'modified', path })
+    await vi.advanceTimersByTimeAsync(7500)
+    expect(wake).toHaveBeenCalledTimes(4)
+    expect(send).not.toHaveBeenCalled()
+
+    session.isStreaming.value = false
+    await vi.advanceTimersByTimeAsync(200)
+    await send.mock.results[0]?.value
+    expect(calls).toHaveBeenCalledTimes(1)
+    expect(triggers.list('sample-chat')[0].lastFired).toBeTypeOf('number')
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})
+
 it('defers a file wake until the current turn finishes saving', async () => {
   const calls = fakeLoop(() => false)
   const change = { kind: 'modified', path: 'Sample/note.md' } as const
