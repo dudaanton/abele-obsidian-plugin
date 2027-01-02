@@ -58,9 +58,14 @@ export function pendingCompaction(messages: Message[]): { id: string; keep: stri
   )
     return
   const tail = messages.slice(last + 1)
-  if (tail.some((message) => message.role === 'system' && message.compactionOutcome)) return
   for (const call of assistant.content) {
     if (call.type !== 'toolCall' || call.name !== COMPACT_CONTEXT) continue
+    if (
+      tail.some(
+        (message) => message.role === 'system' && message.compactionOutcome?.callId === call.id
+      )
+    )
+      return
     const accepted = tail.some(
       (message) =>
         message.role === 'toolResult' &&

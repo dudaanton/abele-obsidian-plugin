@@ -2602,6 +2602,9 @@ It retains the owner's instruction, queued input and newest complete exchange wi
 injections. Proactive notices and request outcomes are internal system records on the
 active branch. The outcome carries the request call id so a settled request can be
 recognized on reopen. A local divider may store estimated before and after counts.
+Retained tool injections and chat wakes keep their provenance when linked to the divider.
+Selection-to-note annotations are projected from the original associations, so compaction
+does not store another copy of them.
 
 ## Pending chat turns
 

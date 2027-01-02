@@ -445,7 +445,10 @@ export function linkToBubbles(visiblePath: ChatMessage[], newMsgs: Message[]): v
         lastLinkedId = msg.chatMessageId
         // Results checkpoint before their injections enter history. Bind ownership now,
         // while the result is present, so later checkpoints and persisted branches keep it.
-        for (const injected of msg.injectMessages ?? []) injected.chatMessageId = msg.chatMessageId
+        for (const injected of msg.injectMessages ?? []) {
+          injected.chatMessageId = msg.chatMessageId
+          if (injected.role === 'user') injected.provenance = 'tool-injection'
+        }
       }
     } else if (!msg.chatMessageId && lastLinkedId) {
       // Batch injections follow all results, but still belong to their originating call.

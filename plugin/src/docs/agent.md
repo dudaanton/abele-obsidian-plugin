@@ -73,7 +73,8 @@ one gives only what was said in it, the same as an attached chat.
 Ordinary local chats can receive a context notice at the agent's configured threshold and
 again after another 50,000 tokens of growth. Update your working notes if you use them,
 then call `compact_context` with what to preserve. Continue the current task after the
-outcome. A finished turn waits for the next ordinary turn. Delegated runs, unattended
+outcome. The same tools and notices are available when an ordinary chat wakes to handle
+new work. A finished turn waits for the next ordinary turn. Delegated runs, unattended
 automation, comments and native node sessions have their own existing behavior.
 
 Chats live in the vault as `.abchat` files, so they survive a restart and can be searched. A

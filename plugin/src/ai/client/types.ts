@@ -34,6 +34,7 @@ export type UserContentPart = TextContent | ImageUrlContent
 
 export interface UserMessage {
   role: 'user'
+  provenance?: 'tool-injection' | 'note-annotation' | 'chat-wake'
   content: string | UserContentPart[]
   timestamp: number
   chatMessageId?: string

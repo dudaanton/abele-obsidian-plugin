@@ -663,6 +663,7 @@ export class ChatApprovals {
     if (toolResult.injectMessages?.length) {
       for (const injected of toolResult.injectMessages) {
         injected.chatMessageId = toolChatMsg?.id
+        if (injected.role === 'user') injected.provenance = 'tool-injection'
       }
       this.transcript.rememberInternal(...toolResult.injectMessages)
     }

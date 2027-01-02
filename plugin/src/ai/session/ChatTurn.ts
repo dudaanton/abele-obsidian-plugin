@@ -568,8 +568,7 @@ export class ChatTurn {
           : 'No agent is configured'
         return
       }
-      const getTools = () =>
-        this.host.getTools().filter((tool) => !unattended || tool.name !== COMPACT_CONTEXT)
+      const getTools = () => this.host.getTools()
       const tools = getTools()
       const reasoningEffort = resolveChatEffort(model, this.host.overrides.value.reasoningEffort)
 
@@ -670,8 +669,17 @@ export class ChatTurn {
           checkpoint(messages)
           const options = { atIterationBoundary: true, systemPrompt, signal: controller.signal }
           const proactive = getTools().some((tool) => tool.name === COMPACT_CONTEXT)
-          if (!proactive) await this.host.summarizer.autoCompactIfNeeded(options)
-          const context = this.transcript.getMessagesForModel()
+          const project = () => {
+            const projected = this.transcript.getMessagesForModel()
+            return proactive
+              ? projected
+              : projected.filter(
+                  (message) => message.role !== 'system' || message.compactionNotice === undefined
+                )
+          }
+          const request = this.host.kind === 'chat' ? pendingCompaction(project()) : undefined
+          if (!proactive && !request) await this.host.summarizer.autoCompactIfNeeded(options)
+          const context = project()
           const previous = context.findLast((m) => m.role === 'system' && m.contextSnapshot)
           const current = await this.host.chatService.getTurnContext(this.host.chat)
           if (
@@ -685,25 +693,44 @@ export class ChatTurn {
             (previous
               ? 'Current context snapshot (supersedes earlier context snapshots):\n\nNo current agent memory or anchored context.'
               : '')
-          if (content && content !== previous?.content) {
-            console.debug('[Abele chat] context snapshot updated', {
-              nodeScopes: this.host.effectiveNodeScope.length,
-            })
-            const snapshot: Message = {
-              role: 'system',
-              contextSnapshot: true,
-              content,
-              timestamp: Date.now(),
-              chatMessageId: this.transcript.messages.value.at(-1)?.id,
-            }
-            // Append and checkpoint, never rewrite a snapshot already sent to the provider.
-            messages.push(snapshot)
+          const appendSystem = (record: Message) => {
+            messages.push(record)
             checkpoint(messages)
-            context.push(snapshot)
+            this.host.markDirty()
           }
-          if (!proactive) return context
+          const withSnapshot = (projected: Message[]) => {
+            const snapshot = projected.findLast(
+              (message) => message.role === 'system' && message.contextSnapshot
+            )
+            if (
+              content &&
+              content !== snapshot?.content &&
+              !controller.signal.aborted &&
+              !this.host.destroyed &&
+              generation === this.host.generation
+            ) {
+              console.debug('[Abele chat] context snapshot updated', {
+                nodeScopes: this.host.effectiveNodeScope.length,
+              })
+              const record: Message = {
+                role: 'system',
+                contextSnapshot: true,
+                content,
+                timestamp: Date.now(),
+                chatMessageId: this.transcript.messages.value.at(-1)?.id,
+              }
+              appendSystem(record)
+              projected.push(record)
+            }
+            return projected
+          }
+          withSnapshot(context)
+          if (!proactive && !request) return context
           if (this.host.pendingToolCalls.value.length) return context
-          const { tokens, window } = await this.host.summarizer.measureContext(options)
+          const { tokens, fallbackTokens, window } = await this.host.summarizer.measureContext(
+            options,
+            context
+          )
           if (
             controller.signal.aborted ||
             this.host.destroyed ||
@@ -714,12 +741,6 @@ export class ChatTurn {
             (message) => message.role === 'system' && message.compactionOutcome !== undefined
           )
           const previousOutcome = context[lastOutcome]
-          const request = pendingCompaction(context)
-          const appendSystem = (record: Message) => {
-            messages.push(record)
-            checkpoint(messages)
-            this.host.markDirty()
-          }
           if (request) {
             const throttled =
               lastOutcome >= 0 &&
@@ -732,7 +753,8 @@ export class ChatTurn {
                   request.keep,
                   controller.signal,
                   tokens,
-                  (after) =>
+                  (after) => {
+                    withSnapshot(project())
                     appendSystem({
                       role: 'system',
                       compactionOutcome: { callId: request.id, tokens: after },
@@ -740,6 +762,7 @@ export class ChatTurn {
                       timestamp: Date.now(),
                       chatMessageId: this.transcript.messages.value.at(-1)?.id,
                     })
+                  }
                 )
             if (
               controller.signal.aborted ||
@@ -747,8 +770,7 @@ export class ChatTurn {
               generation !== this.host.generation
             )
               return context
-            if (outcome.status === 'success' || outcome.status === 'cancelled')
-              return this.transcript.getMessagesForModel()
+            if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
             appendSystem({
               role: 'system',
               compactionOutcome: {
@@ -762,12 +784,13 @@ export class ChatTurn {
               timestamp: Date.now(),
               chatMessageId: this.transcript.messages.value.at(-1)?.id,
             })
-            if (!throttled) return this.transcript.getMessagesForModel()
+            if (!throttled) return project()
           }
-          if (window && tokens >= window * 0.9) {
-            await this.host.summarizer.autoCompactIfNeeded({ ...options, tokens })
-            return this.transcript.getMessagesForModel()
+          if (window && fallbackTokens >= window * 0.9) {
+            await this.host.summarizer.autoCompactIfNeeded({ ...options, tokens: fallbackTokens })
+            return withSnapshot(project())
           }
+          if (!proactive) return project()
           const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)
           const priorTokens =
             tokens >= threshold
@@ -790,7 +813,7 @@ export class ChatTurn {
               chatMessageId: this.transcript.messages.value.at(-1)?.id,
             })
           }
-          return this.transcript.getMessagesForModel()
+          return project()
         },
         beforeToolCall: async (toolName, _id, args, permissionKey, destinationKey) => {
           // Refused before anyone is asked: approving a write that cannot run wastes a click.

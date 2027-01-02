@@ -380,7 +380,7 @@ Fix the empty-input branch and rerun only the local parser unit test. Do not run
   )
 
   it.each(['manual', 'automatic', 'requested'] as const)(
-    'rejects partial text when %s compaction reaches its output limit',
+    'handles a nonempty length-limited %s summary',
     async (kind) => {
       nextResponse = 'Partial summary'
       truncated = true
@@ -393,10 +393,34 @@ Fix the empty-input branch and rerun only the local parser unit test. Do not run
           status: 'failure',
         })
       expect(calls).toHaveLength(1)
-      expect(applied).toEqual([])
-      expect(saveCount()).toBe(0)
+      expect(applied).toEqual(kind === 'requested' ? [] : ['Partial summary'])
+      expect(saveCount()).toBe(kind === 'requested' ? 0 : 1)
     }
   )
+
+  it('keeps the automatic fallback conservative when the new model cannot estimate images', async () => {
+    nextResponse = 'Sample summary'
+    const { host, applied } = buildHost({
+      activeModel: () => ({ ...MODEL, id: 'sample-replacement' }),
+      messagesForModel: () => [
+        { role: 'user', content: 'Inspect images', timestamp: 0 },
+        modelAssistant(950),
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Follow up' },
+            ...Array.from({ length: 4 }, () => ({
+              type: 'image_url' as const,
+              image_url: { url: 'data:image/png;base64,AAA' },
+            })),
+          ],
+          timestamp: 5,
+        },
+      ],
+    })
+    await new ChatSummarizer(host).autoCompactIfNeeded()
+    expect(applied).toEqual(['Sample summary'])
+  })
 
   it('hands the summary to the host and saves', async () => {
     nextResponse = 'They discussed the parser.'

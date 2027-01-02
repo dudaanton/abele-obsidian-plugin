@@ -1048,12 +1048,23 @@ export class ChatSending implements QueueHolder {
       return {
         role: 'user',
         content: allParts,
+        ...(bubble.fromSession || bubble.role === 'system'
+          ? { provenance: 'chat-wake' as const }
+          : {}),
         timestamp: Date.now(),
         chatMessageId: bubble.id,
         ...(reads.length ? { reads } : {}),
       }
     }
-    return { role: 'user', content: text, timestamp: Date.now(), chatMessageId: bubble.id }
+    return {
+      role: 'user',
+      content: text,
+      timestamp: Date.now(),
+      chatMessageId: bubble.id,
+      ...(bubble.fromSession || bubble.role === 'system'
+        ? { provenance: 'chat-wake' as const }
+        : {}),
+    }
   }
 
   /**

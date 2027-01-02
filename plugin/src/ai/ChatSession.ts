@@ -71,6 +71,7 @@ import type {
   RevisionReference,
 } from '@/selection/types'
 import type { BindingState, BindingStateChange } from './chatBindingWrite'
+import { isBindingAnnotation } from './chatBindingHistory'
 import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
 import { sectionsOfLegacyGroups } from './toolSections'
 import { deferChat } from './chatCopy'
@@ -1389,6 +1390,8 @@ export class ChatSession
     counts?: ChatMessage['compactionCounts']
   ): void {
     if (this.hasListenerData) summary = LISTENER_AUTHORITY + '\n' + summary
+    // Older records relied on the original bubble id for provenance.
+    const sources = new Map(this.messages.value.map((message) => [message.id, message]))
     // What was read before the summary is out of the model's sight from here on.
     this.readGuard.settle()
     const divider: ChatMessage = {
@@ -1416,9 +1419,19 @@ export class ChatSession
         .filter(
           (message) =>
             !isReplyCorrection(message) &&
+            !isBindingAnnotation(message) &&
             (message.role !== 'system' || message.compactionNotice === undefined)
         )
-        .map((message) => ({ ...message, chatMessageId: divider.id }))
+        .map((message): Message => {
+          const copy = { ...message, chatMessageId: divider.id }
+          if (copy.role === 'user' && !copy.provenance && message.chatMessageId) {
+            const source = sources.get(message.chatMessageId)
+            if (source?.role === 'tool-call') copy.provenance = 'tool-injection'
+            else if (source?.fromSession || source?.sessionMark?.kind === 'notice')
+              copy.provenance = 'chat-wake'
+          }
+          return copy
+        })
     )
   }
 

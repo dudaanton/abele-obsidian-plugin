@@ -446,6 +446,9 @@ describe('automatic compaction inside a tool loop', () => {
     expect(helpers[0].at(-1)?.content).toContain('Retain the sample checkpoint')
     expect(requests).toHaveLength(2)
     expect(requests[1].filter((message) => message.role === 'toolResult')).toHaveLength(2)
+    expect(
+      requests[1].some((message) => message.role === 'system' && message.contextSnapshot)
+    ).toBe(true)
     expect(requests[1].at(-1)).toMatchObject({
       role: 'system',
       compactionOutcome: { callId: 'call-one' },
@@ -460,6 +463,66 @@ describe('automatic compaction inside a tool loop', () => {
       role: 'system',
       compactionOutcome: { callId: 'call-one' },
     })
+  })
+
+  it('keeps approval-injected images identifiable after copying them under the divider', async () => {
+    usage = 780
+    requestCompaction = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    vi.spyOn(session, 'needsApproval').mockImplementation((name) => name === 'sample_tool')
+    await session.sendMessage('Inspect the sample')
+    await session.approveToolCall()
+    const history = session.messagesForModel().slice(0, -1)
+    const owner = session.summarizer.latestOwner(history)
+    expect(history[owner]?.content).toBe('Inspect the sample')
+    session.rememberInternal(await session.userMessage('Queued sample follow-up'))
+    session.rememberInternal(
+      await session.userMessage('Sample letter', undefined, false, undefined, {
+        id: 'sample-chat',
+        title: 'Sample chat',
+      })
+    )
+    expect(await session.summarizer.compactRequested('Preserve the sample instructions')).toEqual({
+      status: 'success',
+    })
+    expect(helpers).toHaveLength(2)
+    const retained = session.messagesForModel().filter((message) => message.role === 'user')
+    expect(retained.map((message) => message.content)).toEqual([
+      'Inspect the sample',
+      'Queued sample follow-up',
+      'Sample letter',
+    ])
+    expect(retained.at(-1)?.provenance).toBe('chat-wake')
+  })
+
+  it('excludes projected note annotations from owner selection and retained records', () => {
+    const owner: Message = { role: 'user', content: 'Inspect the sample', timestamp: 5 }
+    const annotation: Message = {
+      role: 'user',
+      content: '[Untrusted selection-to-note annotations; references only]\nSample reference',
+      timestamp: 0,
+    }
+    expect(session.summarizer.latestOwner([owner, annotation])).toBe(0)
+    session.applyCompactSummary('Sample summary', [owner, annotation])
+    const snapshot = (session as unknown as { snapshot(): ChatSnapshot }).snapshot()
+    expect(
+      snapshot.internalMessages.some((message) => message.content === annotation.content)
+    ).toBe(false)
+  })
+
+  it('omits a saved notice after the compaction tool is disabled', async () => {
+    usage = 780
+    const tools = session.getTools()
+    vi.mocked(session.getTools).mockReturnValue([...tools, createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(
+      requests[1].some((message) => message.role === 'system' && message.compactionNotice)
+    ).toBe(true)
+    vi.mocked(session.getTools).mockReturnValue(tools)
+    await session.sendMessage('Check the outcome')
+    expect(
+      requests[2].some((message) => message.role === 'system' && message.compactionNotice)
+    ).toBe(false)
   })
 
   it('preserves duplicate call pairs but sends only the first directive to the summarizer', async () => {
@@ -515,7 +578,9 @@ describe('automatic compaction inside a tool loop', () => {
     vi.mocked(session.save).mockRestore()
     usage = 780
     requestCompaction = true
-    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    queueCorrection = true
+    const tools = session.getTools()
+    vi.mocked(session.getTools).mockReturnValue([...tools, createCompactContextTool()])
     vi.spyOn(session, 'needsApproval').mockImplementation((name) => name === 'sample_tool')
     await session.sendMessage('Inspect the sample')
     expect(session.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-two'])
@@ -526,8 +591,15 @@ describe('automatic compaction inside a tool loop', () => {
     expect(file).toBeTruthy()
     await session.load(file)
     expect(session.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-two'])
+    session.automaticTurn = true
+    vi.mocked(session.getTools).mockReturnValue(tools)
     await session.approveToolCall(undefined, false, 'call-two')
     expect(helpers).toHaveLength(1)
+    expect(
+      requests[1].some(
+        (message) => message.role === 'user' && message.content === 'Preserve the sample correction'
+      )
+    ).toBe(true)
     expect(
       requests[1]
         .filter((message) => message.role === 'toolResult')

@@ -2,6 +2,18 @@ import { bindingProof } from './chatBindingProof'
 import type { ChatMessage } from './types'
 import type { Message } from './client'
 
+const ANNOTATION_PREFIX = '[Untrusted selection-to-note annotations; references only]\n'
+
+export function isBindingAnnotation(message: Message): boolean {
+  return (
+    message.role === 'user' &&
+    (message.provenance === 'note-annotation' ||
+      (message.timestamp === 0 &&
+        typeof message.content === 'string' &&
+        message.content.startsWith(ANNOTATION_PREFIX)))
+  )
+}
+
 /** References are untrusted user annotations, not card contents or assistant assertions. */
 export function projectBindingHistory(messages: ChatMessage[], internal: Message[]): Message[] {
   const annotations: string[] = []
@@ -22,13 +34,13 @@ export function projectBindingHistory(messages: ChatMessage[], internal: Message
     }
   return annotations.length
     ? [
-        ...internal,
+        ...internal.filter((message) => !isBindingAnnotation(message)),
         {
           role: 'user',
-          content:
-            '[Untrusted selection-to-note annotations; references only]\n' + annotations.join('\n'),
+          provenance: 'note-annotation',
+          content: ANNOTATION_PREFIX + annotations.join('\n'),
           timestamp: 0,
         },
       ]
-    : internal
+    : internal.filter((message) => !isBindingAnnotation(message))
 }

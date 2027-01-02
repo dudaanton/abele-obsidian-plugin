@@ -119,7 +119,7 @@ describe('tools offered by section', () => {
 
   it('keeps context compaction scoped to interactive chats within their tool ceiling', () => {
     session.automaticTurn = true
-    expect(names(session)).not.toContain('compact_context')
+    expect(names(session)).toContain('compact_context')
     const chats = ChatService.getInstance()
     const excluded = [
       new ChatSession(chats, undefined, { kind: 'run' }),

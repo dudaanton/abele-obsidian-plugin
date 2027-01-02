@@ -12,6 +12,8 @@ import { estimateTokens } from './tokens'
 import { generateChatTitle } from './chatTitle'
 import { isReplyCorrection } from './replyAnnotations'
 import { COMPACT_MARKER } from './log/chatRecords'
+import { isBindingAnnotation } from './chatBindingHistory'
+import { COMPACT_CONTEXT } from './tools/CompactContextTool'
 
 /**
  * The slice of a chat the summarizer touches.
@@ -308,8 +310,14 @@ export class ChatSummarizer {
       if (!model) return { status: 'failure' }
       const context = await this.host.compactionContext()
       const client = new OpenAIClient()
+      const tools = this.host.toolDefs()
+      const input = tools.some((tool) => tool.name === COMPACT_CONTEXT)
+        ? messages
+        : messages.filter(
+            (message) => message.role !== 'system' || message.compactionNotice === undefined
+          )
 
-      const msgsText = this.renderForSummary(messages)
+      const msgsText = this.renderForSummary(input)
       if (!msgsText) return { status: 'insufficient-history' }
 
       const compactPrompt = (
@@ -317,7 +325,7 @@ export class ChatSummarizer {
       ).replace('{{messages}}', msgsText)
 
       const compactMessages: Message[] = [
-        ...messages,
+        ...input,
         {
           role: 'user',
           content: `${compactPrompt}${keep ? `\n\nAdditional details to preserve in the continuation summary: ${keep}` : ''}
@@ -342,7 +350,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
             model,
             context.systemPrompt,
             compactMessages,
-            this.host.toolDefs(),
+            tools,
             {
               signal,
               promptCacheKey: context.promptCacheKey,
@@ -360,7 +368,9 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
               throw new Error('Compaction must not call tools')
             if (event.type === 'text_delta') summary += event.delta
             if (event.type === 'done') {
-              complete = event.message.stopReason === 'stop'
+              complete =
+                event.message.stopReason === 'stop' ||
+                (!keep && event.message.stopReason === 'length')
               if (!summary) {
                 summary = event.message.content
                   .filter((part) => part.type === 'text')
@@ -394,7 +404,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           )) +
           estimateTokens(`${ChatSummarizer.COMPACT_MARKER}\n\n${summary}`) +
           estimateTokens(context.systemPrompt) +
-          estimateTokens(JSON.stringify(this.host.toolDefs()))
+          estimateTokens(JSON.stringify(tools))
         if (signal.aborted || generation !== this.host.generation) return { status: 'cancelled' }
         this.host.applyCompactSummary(summary, retained, { before, after })
         recordSuccess?.(after)
@@ -433,7 +443,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       const model = this.host.activeModel()
       if (!model?.contextWindow) return
       const messages = this.host.messagesForModel()
-      const tokens = options.tokens ?? (await this.measureContext(options)).tokens
+      const tokens = options.tokens ?? (await this.measureContext(options)).fallbackTokens
       if (tokens < model.contextWindow * ChatSummarizer.AUTO_COMPACT_THRESHOLD) return
 
       const retainFrom = this.retainFrom(messages)
@@ -456,7 +466,12 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
   async measureContext(
     options: { systemPrompt?: string; signal?: AbortSignal } = {},
     messages = this.host.messagesForModel()
-  ): Promise<{ tokens: number; window: number | undefined; estimated: boolean }> {
+  ): Promise<{
+    tokens: number
+    fallbackTokens: number
+    window: number | undefined
+    estimated: boolean
+  }> {
     const model = this.host.activeModel()
     // A correction may be projected after the unread tail. Only a real model reply
     // defines which user input and tool results have already reached the model.
@@ -468,12 +483,12 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       (m) => m.role === 'system' && m.content.startsWith(ChatSummarizer.COMPACT_MARKER)
     )
     // A retained reply's usage describes the old context, not the summary plus its tail.
-    const usage =
+    const reported =
       assistant?.role === 'assistant' &&
-      assistant.model === model?.id &&
       (marker < 0 || assistant.chatMessageId !== messages[marker].chatMessageId)
         ? assistant.usage.totalTokens
         : 0
+    const usage = assistant?.role === 'assistant' && assistant.model === model?.id ? reported : 0
     const tokens =
       usage > 0
         ? usage + (await this.contextTokens(messages.slice(lastAssistant + 1), options.signal))
@@ -481,7 +496,12 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           estimateTokens(options.systemPrompt ?? '') +
           estimateTokens(JSON.stringify(this.host.toolDefs()))
     options.signal?.throwIfAborted()
-    return { tokens, window: model?.contextWindow || undefined, estimated: usage <= 0 }
+    return {
+      tokens,
+      fallbackTokens: Math.max(tokens, reported),
+      window: model?.contextWindow || undefined,
+      estimated: usage <= 0,
+    }
   }
 
   async noticeBaseline(
@@ -508,12 +528,19 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     )
     const toolMessageIds = new Set(
       this.host.messages.value
-        .filter((message) => message.role === 'tool-call')
+        .filter(
+          (message) =>
+            message.role === 'tool-call' ||
+            message.fromSession ||
+            message.sessionMark?.kind === 'notice'
+        )
         .map((message) => message.id)
     )
     return messages.findLastIndex(
       (message) =>
         message.role === 'user' &&
+        !message.provenance &&
+        !isBindingAnnotation(message) &&
         !toolMessageIds.has(message.chatMessageId ?? '') &&
         !injections.some(
           (injected) =>
