@@ -4,6 +4,7 @@ import {
   acquirePerformanceMetrics,
   releasePerformanceMetrics,
 } from './helpers/performanceMetricsLease'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -126,7 +127,7 @@ try {
     if (oldLeaf) app.workspace.setActiveLeaf(oldLeaf)
   })
   const split = () => {
-    const leaf = app.workspace.getLeaf('split')
+    const leaf = createLeaf(app.workspace, 'split')
     leaves.push(leaf)
     return leaf
   }
@@ -226,7 +227,7 @@ try {
     } finally { clearInterval(timer); observer.disconnect() }
   }
   const workload = async () => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = createLeaf(app.workspace)
     try {
       await open(leaf, scratch, 'source')
       const editor = leaf.view.editor, before = editor.getValue()
@@ -237,7 +238,7 @@ try {
       editor.setValue(before)
     } finally { leaf.detach() }
     for (const name of notes.slice(2, 7)) {
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = createLeaf(app.workspace)
       try { await open(leaf, name, 'preview') }
       finally { leaf.detach() }
     }
@@ -320,6 +321,7 @@ it('keeps the renderer responsive across three external task bursts', async () =
     await evalLong(
       `(async () => {
         ${SCRIPT_FIXTURE}
+        const createLeaf = ${createFixtureTab.toString()}
         const directory = ${JSON.stringify(shotDir('abele-automation-burst'))}, sources = ${JSON.stringify(scripts)}
         const acquire = ${acquirePerformanceMetrics.toString()}
         const release = ${releasePerformanceMetrics.toString()}
