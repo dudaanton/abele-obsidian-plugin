@@ -76,6 +76,10 @@ then call `compact_context` with what to preserve. Continue the current task aft
 outcome. The same tools and notices are available when an ordinary chat wakes to handle
 new work. A finished turn waits for the next ordinary turn. Delegated runs, unattended
 automation, comments and native node sessions have their own existing behavior.
+If the 90% automatic fallback leaves the context as it was, a proactive notice can still
+ask the agent to compact older work from the current turn. At 95%, a chat with proactive
+compaction enabled can try that same selection automatically. Another attempt in the
+running turn waits for 50,000 tokens of growth.
 
 Chats live in the vault as `.abchat` files, so they survive a restart and can be searched. A
 long chat can be compacted: the older turns are replaced by a summary and the conversation

@@ -1,5 +1,6 @@
 import { type Ref, type ShallowRef, type ComputedRef, ref } from 'vue'
 import { COMPACT_CONTEXT, pendingCompaction } from '../tools/CompactContextTool'
+import { COMPACT_MARKER } from '../log/chatRecords'
 import { compactionThreshold } from '../agents/compactionThreshold'
 import type { TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
@@ -596,6 +597,7 @@ export class ChatTurn {
 
       const toSend = this.transcript.getMessagesForModel()
       let committed = toSend.length
+      let lastEmergencyTokens = -Infinity
       const checkpoint = (messages: Message[]) => {
         const added = messages.slice(committed)
         this.host.linkInternalMessages(added)
@@ -787,8 +789,40 @@ export class ChatTurn {
             if (!throttled) return project()
           }
           if (window && fallbackTokens >= window * 0.9) {
-            await this.host.summarizer.autoCompactIfNeeded({ ...options, tokens: fallbackTokens })
-            return withSnapshot(project())
+            const marker = context.find(
+              (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+            )
+            await this.host.summarizer.autoCompactIfNeeded({
+              ...options,
+              tokens: fallbackTokens,
+              reportFailure: !proactive,
+            })
+            const projected = project()
+            const currentMarker = projected.find(
+              (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+            )
+            if (currentMarker && currentMarker.chatMessageId !== marker?.chatMessageId)
+              return withSnapshot(projected)
+            if (
+              proactive &&
+              !request &&
+              fallbackTokens >= window * 0.95 &&
+              fallbackTokens >= lastEmergencyTokens + 50_000 &&
+              !controller.signal.aborted &&
+              !this.host.destroyed &&
+              generation === this.host.generation
+            ) {
+              const outcome = await this.host.summarizer.compactRequested(
+                'Preserve the current task, decisions, completed work and next steps.',
+                controller.signal,
+                tokens,
+                () => {
+                  withSnapshot(project())
+                }
+              )
+              if (outcome.status !== 'insufficient-history') lastEmergencyTokens = fallbackTokens
+              if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
+            }
           }
           if (!proactive) return project()
           const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)

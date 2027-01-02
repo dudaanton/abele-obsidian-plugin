@@ -604,6 +604,31 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
     expect(applied).toEqual([])
   })
 
+  it.each(['compact', 'autoCompactIfNeeded'] as const)(
+    'keeps the whole unread input batch in %s',
+    async (method) => {
+      const unread: Message[] = ['First unread', 'Second unread', 'Third unread'].map(
+        (content, timestamp) => ({
+          role: 'user',
+          content,
+          timestamp: timestamp + 10,
+        })
+      )
+      const applyCompactSummary = vi.fn()
+      const { host } = buildHost({
+        messagesForModel: () => [
+          { role: 'user', content: 'Old task', timestamp: 0 },
+          modelAssistant(950),
+          ...unread,
+        ],
+        applyCompactSummary,
+      })
+      nextResponse = 'Sample summary'
+      await new ChatSummarizer(host)[method]()
+      expect(applyCompactSummary).toHaveBeenCalledWith('Sample summary', unread)
+    }
+  )
+
   it('automatically compacts two successive stretches of wakes and letters', async () => {
     nextResponse = 'Sample summary'
     const owner: Message = { role: 'user', content: 'Keep monitoring', timestamp: 0 }
@@ -689,6 +714,10 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
       })
       nextResponse = 'Sample summary'
       await new ChatSummarizer(host).compactRequested('Keep the sample work')
+      expect(calls[0].messages.at(-1)?.content).toContain(
+        'Everything else must be covered by the summary'
+      )
+      expect(calls[0].messages.at(-1)?.content).not.toContain('messages will also remain unchanged')
       expect(applyCompactSummary).toHaveBeenCalledWith('Sample summary', [
         ...(queued ? [] : [owner]),
         letter,

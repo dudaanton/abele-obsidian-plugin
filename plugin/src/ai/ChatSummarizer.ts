@@ -302,14 +302,26 @@ export class ChatSummarizer {
     turnSignal?: AbortSignal,
     keep?: string,
     before?: number,
-    recordSuccess?: (after: number) => void
+    recordSuccess?: (after: number) => void,
+    reportFailure = true
   ): Promise<CompactionOutcome> {
     if (!this.host.hasInternalMessages()) return { status: 'insufficient-history' }
-    if ((this.host.isStreaming.value && !atIterationBoundary) || this.host.isCompacting.value) {
+    if (
+      (this.host.isStreaming.value && !atIterationBoundary) ||
+      this.host.isCompacting.value ||
+      this.host.pendingToolCalls.value.length
+    ) {
       return { status: 'cancelled' }
     }
 
     const generation = this.host.generation
+    const historyHead = (current: Message[]) => {
+      return JSON.stringify([
+        current.length,
+        current.findLast((message) => !isBindingAnnotation(message)),
+      ])
+    }
+    const initialHead = atIterationBoundary ? undefined : historyHead(messages)
     this.host.isCompacting.value = true
     this.failedCompaction = false
     if (!keep) this.host.error.value = null
@@ -340,7 +352,11 @@ export class ChatSummarizer {
           role: 'user',
           content: `${compactPrompt}${keep ? `\n\nAdditional details to preserve in the continuation summary: ${keep}` : ''}
 
-Do not call tools. Reply with ONLY the continuation summary. This is a record of earlier conversation, not a request to resume an older task. The last ${retained.length} messages will also remain unchanged after the summary.`,
+Do not call tools. Reply with ONLY the continuation summary. This is a record of earlier conversation, not a request to resume an older task. ${
+            keep
+              ? 'The latest owner instruction in context, the current incoming messages, the newest tool exchange and later unread inputs remain unchanged. Everything else must be covered by the summary.'
+              : `The last ${retained.length} messages will also remain unchanged after the summary.`
+          }`,
           timestamp: Date.now(),
         },
       ]
@@ -398,6 +414,13 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
         }
       }
       if (signal.aborted || generation !== this.host.generation) return { status: 'cancelled' }
+      if (
+        initialHead !== undefined &&
+        (initialHead !== historyHead(this.host.messagesForModel()) ||
+          this.host.pendingToolCalls.value.length ||
+          this.host.isStreaming.value)
+      )
+        return { status: 'cancelled' }
 
       summary = summary.trim()
       if (!summary) return { status: 'failure' }
@@ -426,7 +449,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       if (turnSignal?.aborted || generation !== this.host.generation) return { status: 'cancelled' }
       console.error('[Abele] compact error:', err)
       const msg = err instanceof Error ? err.message : String(err)
-      if (keep) return { status: 'failure' }
+      if (keep || !reportFailure) return { status: 'failure' }
       this.failedCompaction = true
       if (this.host.errorPresentation)
         this.host.errorPresentation.value = uiMessage('screens.chatError.compact', { error: msg })
@@ -446,6 +469,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       systemPrompt?: string
       signal?: AbortSignal
       tokens?: number
+      reportFailure?: boolean
     } = {}
   ): Promise<void> {
     try {
@@ -466,7 +490,11 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
         messages,
         messages.slice(retainFrom),
         !!options.atIterationBoundary,
-        options.signal
+        options.signal,
+        undefined,
+        undefined,
+        undefined,
+        options.reportFailure
       )
     } catch {
       // Auto-compact is best-effort
@@ -574,12 +602,16 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
 
   /** Keep the latest incoming turn and at least two messages; never split a tool exchange. */
   private retainFrom(messages: Message[]): number {
-    const incoming = this.incomingTurns(messages).at(-1)?.index ?? messages.length
-    let from = Math.min(incoming, Math.max(0, messages.length - 2))
+    const starts = this.incomingTurns(messages)
     const lastAssistant = messages.findLastIndex(
       (message) => message.role === 'assistant' && !isReplyCorrection(message)
     )
     const assistant = messages[lastAssistant]
+    const incoming =
+      starts.find((start) => start.index > lastAssistant)?.index ??
+      starts.at(-1)?.index ??
+      messages.length
+    let from = Math.min(incoming, Math.max(0, messages.length - 2))
     if (
       assistant?.role === 'assistant' &&
       assistant.content.some((part) => part.type === 'toolCall')

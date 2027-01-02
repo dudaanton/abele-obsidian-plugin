@@ -4,7 +4,7 @@ import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { parseChat, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
-import { TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -253,6 +253,128 @@ afterEach(() => {
 })
 
 describe('automatic compaction inside a tool loop', () => {
+  it('refuses manual compaction while approval is pending', async () => {
+    vi.spyOn(session, 'needsApproval').mockReturnValue(true)
+    await session.sendMessage('Inspect the sample')
+    expect(session.pendingToolCalls.value.length).toBeGreaterThan(0)
+    const before = structuredClone(session.messagesForModel())
+    Notice.shown.length = 0
+    await session.compact()
+    expect(helpers).toHaveLength(0)
+    expect(Notice.shown.join(' ')).toContain('/compact')
+    expect(session.messagesForModel()).toEqual(before)
+  })
+
+  it('discards a manual summary if the history head changes while it streams', async () => {
+    const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+    vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (...args) {
+      session.rememberInternal(
+        {
+          ...reply(
+            [{ type: 'toolCall', id: 'sample-settled', name: 'sample_tool', arguments: {} }],
+            50
+          ),
+          chatMessageId: 'sample-prior-answer',
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'sample-settled',
+          toolName: 'sample_tool',
+          content: [{ type: 'text', text: 'Sample result settled' }],
+          isError: false,
+          timestamp: 5,
+          chatMessageId: 'sample-prior-answer',
+        }
+      )
+      yield* stream.apply(this, args)
+    })
+    await session.compact()
+    expect(helpers).toHaveLength(1)
+    expect(session.messagesForModel().at(-1)).toMatchObject({
+      role: 'toolResult',
+      toolCallId: 'sample-settled',
+      content: [{ text: 'Sample result settled' }],
+    })
+    expect(session.allMessages.value.filter((message) => message.role === 'system')).toHaveLength(0)
+  })
+
+  it.each([
+    [910, false],
+    [910, true],
+    [960, false],
+  ] as const)(
+    'notifies at %i tokens and tries the 95 percent fallback once (summary fails: %s)',
+    async (initialUsage, fails) => {
+      const history = session as unknown as {
+        allChatMessages: ChatMessage[]
+        allInternalMessages: Message[]
+        activeLeafId: string
+      }
+      history.allChatMessages = []
+      history.allInternalMessages = []
+      history.activeLeafId = ''
+      session.updateVisibleMessages()
+      usage = initialUsage
+      extraToolStep = true
+      helperError = fails
+      vi.mocked(session.getTools).mockReturnValue([
+        ...session.getTools(),
+        createCompactContextTool(),
+      ])
+      const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+      vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (...args) {
+        if (requests.length === 1) usage = 960
+        if (
+          fails &&
+          requests.length === 2 &&
+          !String(args[2].at(-1)?.content).includes('Do not call tools')
+        ) {
+          requests.push(structuredClone(args[2]))
+          yield {
+            type: 'done',
+            message: reply(
+              [{ type: 'toolCall', id: 'call-more', name: 'sample_tool', arguments: {} }],
+              965
+            ),
+          }
+          return
+        }
+        yield* stream.apply(this, args)
+      })
+      await session.sendMessage('Inspect the sample')
+      expect(
+        requests[1].some((message) => message.role === 'system' && message.compactionNotice)
+      ).toBe(true)
+      expect(helpers).toHaveLength(1)
+      expect(requests).toHaveLength(fails ? 4 : 3)
+      expect(
+        requests[2].some(
+          (message) =>
+            message.role === 'system' && message.content.startsWith(ChatSummarizer.COMPACT_MARKER)
+        )
+      ).toBe(!fails)
+      expect(session.error.value).toBeNull()
+    }
+  )
+
+  it('sends the proactive notice after a 90 percent summary fails', async () => {
+    usage = 910
+    helperError = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(1)
+    expect(
+      requests[1].some((message) => message.role === 'system' && message.compactionNotice)
+    ).toBe(true)
+    expect(
+      requests[1].some(
+        (message) =>
+          message.role === 'system' && message.content.startsWith(ChatSummarizer.COMPACT_MARKER)
+      )
+    ).toBe(false)
+    expect(session.error.value).toBeNull()
+  })
+
   it('retries a failed manual compaction without starting an ordinary turn', async () => {
     helperError = true
     await session.compact()

@@ -1534,7 +1534,10 @@ export class ChatSession
   /** Summarizes the conversation so far and continues from the summary. */
   async compact(): Promise<void> {
     await this.ensureModelHistory()
-    if (this.isBusy) return
+    if (this.isBusy || this.isMidTurn) {
+      new Notice(t('streamB.theChatIsBusyStopItOr.62cfb3', { v0: '/compact' }))
+      return
+    }
     this.turn.retryStoppedByMessage = false
     this.errorPresentation.value = null
     return this.summarizer.compact()

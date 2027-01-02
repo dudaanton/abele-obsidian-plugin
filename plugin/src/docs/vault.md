@@ -2594,6 +2594,8 @@ messages and the tail from the latest incoming turn, including a letter or wake.
 and their results remain together, including an unread tool batch
 before queued owner input. Retained copies are linked to the divider for rewind/branch handling;
 original records remain available on earlier branches. Compaction never rolls back files.
+The entire unread input batch is retained. Manual compaction waits for pending tool
+exchanges to settle and discards a summary if the active history changes while it streams.
 Only older history is replaced in the active context. Automatic compaction skips a context
 with no older ordinary exchange to replace, rather than repeatedly summarizing the same tail.
 The summary records earlier conversation; recent owner instructions take precedence over it.
