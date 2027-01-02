@@ -105,6 +105,34 @@ function quiet(s: ChatSession) {
 }
 
 describe('tools offered by section', () => {
+  it.each(['sections', 'all-at-once'] as const)(
+    'offers context compaction automatically in %s mode and honors a zero threshold',
+    (toolDiscovery) => {
+      const registry = AgentRegistry.getInstance()
+      registry.update(session.agentId.value, { toolDiscovery })
+      expect(names(session).filter((name) => name === 'compact_context')).toHaveLength(1)
+      expect(session.needsApproval('compact_context')).toBe(false)
+      registry.update(session.agentId.value, { compactAtTokens: 0 })
+      expect(names(session)).not.toContain('compact_context')
+    }
+  )
+
+  it('keeps context compaction scoped to interactive chats within their tool ceiling', () => {
+    session.automaticTurn = true
+    expect(names(session)).not.toContain('compact_context')
+    const chats = ChatService.getInstance()
+    const excluded = [
+      new ChatSession(chats, undefined, { kind: 'run' }),
+      new ChatSession(chats, undefined, { kind: 'comment' }),
+      new ChatSession(chats, undefined, { toolCeiling: (tool) => tool.name !== 'compact_context' }),
+    ]
+    try {
+      for (const chat of excluded) expect(names(chat)).not.toContain('compact_context')
+    } finally {
+      for (const chat of excluded) chat.destroy()
+    }
+  })
+
   it('is how a new agent starts: core tools and one section tool per allowed group', () => {
     expect(names(session)).toContain('read')
     expect(names(session)).toContain('query_docs')
