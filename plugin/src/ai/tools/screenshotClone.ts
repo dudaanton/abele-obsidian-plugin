@@ -75,10 +75,12 @@ export async function captureScreenshotClone(
   const pictures = await remotePictures(el, rect, signal)
   const bounds = el.getBoundingClientRect()
   const remoteClones = new Map<HTMLElement, string>()
+  const layoutStyles = new Map<HTMLElement, Map<string, string>>()
   return abortable(
     domtoimage.toPng(el, {
       width: rect.width,
-      bgcolor: win.getComputedStyle(el).getPropertyValue('--background-primary').trim() || undefined,
+      bgcolor:
+        win.getComputedStyle(el).getPropertyValue('--background-primary').trim() || undefined,
       height: rect.height,
       copyDefaultStyles: false,
       style: { boxSizing: 'border-box', margin: '0', overflow: 'hidden' },
@@ -95,7 +97,38 @@ export async function captureScreenshotClone(
           target.style.setProperty(name, css.getPropertyValue(name))
         }
         target.style.textOverflow = css.textOverflow
-        target.style.setProperty('-webkit-line-clamp', css.getPropertyValue('-webkit-line-clamp'))
+        const layout = new Map<string, string>()
+        const clamp = css.getPropertyValue('-webkit-line-clamp')
+        if (Number.parseInt(clamp, 10) > 0) {
+          // Reapply these as a set after computed-style copying. Chromium can serialize
+          // aliases for display and line-clamp that reset the legacy clamping context.
+          for (const name of [
+            'display',
+            '-webkit-box-orient',
+            '-webkit-line-clamp',
+            'overflow-x',
+            'overflow-y',
+            'text-overflow',
+          ]) {
+            layout.set(name, css.getPropertyValue(name))
+          }
+        }
+        if (source.tagName === 'P') {
+          layout.set('margin-block-start', css.marginBlockStart)
+          layout.set('margin-block-end', css.marginBlockEnd)
+        }
+        if (css.backdropFilter && css.backdropFilter !== 'none') {
+          // The SVG compositor has a different backdrop from the live window.
+          layout.set('backdrop-filter', 'none')
+        }
+        if (
+          [css.overflowX, css.overflowY].some((value) => value === 'auto' || value === 'scroll')
+        ) {
+          // The clone mirrors scroll offsets by translating content. Its scrollbar would
+          // represent an unrelated, unscrolled position.
+          layout.set('scrollbar-width', 'none')
+        }
+        if (layout.size) layoutStyles.set(target, layout)
         // Preserve fractional content widths and let inline text keep its natural width.
         if (css.display !== 'inline') target.style.width = css.width
         if (source.tagName === 'IMG') {
@@ -120,6 +153,9 @@ export async function captureScreenshotClone(
       onclone(clone) {
         // The library resolves responsive image attributes after its per-node hook.
         for (const [image, embedded] of remoteClones) image.setAttribute('src', embedded)
+        for (const [node, layout] of layoutStyles) {
+          for (const [name, value] of layout) node.style.setProperty(name, value)
+        }
         clone.style.width = `${bounds.width}px`
         clone.style.height = `${bounds.height}px`
         clone.style.translate = `${bounds.left - rect.x}px ${bounds.top - rect.y}px`
