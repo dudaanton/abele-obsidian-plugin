@@ -286,7 +286,10 @@ async function withRemotePicture(run: (url: string) => Promise<void>) {
   }
 }
 
-async function expectRemoteCover(layout: 'desktop' | 'phone') {
+async function expectRemoteCover(
+  layout: 'desktop' | 'phone',
+  mode: 'source' | 'preview' = 'source'
+) {
   const screenshots = shotDir('gallery-remote-cover')
   await withRemotePicture(async (url) => {
     const raw = await evalLong(
@@ -302,7 +305,8 @@ async function expectRemoteCover(layout: 'desktop' | 'phone') {
         require("fs").writeFileSync(${JSON.stringify(screenshots + '/' + layout + '-')} + state + ".png", shot.toPNG())
       }
       try {
-        const opened = await openViewer(path, 'source')
+        const mode = ${JSON.stringify(mode)}
+        const opened = await openViewer(path, mode)
         if (opened.error) throw Error(opened.error)
         const more = await until(() => document.querySelector(".abele-gallery-viewer__toolbar [aria-label^=More]"))
         if (!more) throw Error("No More button for remote picture")
@@ -311,7 +315,7 @@ async function expectRemoteCover(layout: 'desktop' | 'phone') {
         const cover = await until(() => Array.from(document.querySelectorAll(".menu-item"))
           .find(item => item.textContent.trim() === "Set as cover"))
         if (!cover) throw Error("No Set as cover item")
-        await capture("menu")
+        await capture(mode === "preview" ? "reading-menu" : "menu")
         cover.click()
         const stored = await until(() => app.metadataCache.getFileCache(note)?.frontmatter?.cover)
         await closeViewer()
@@ -320,6 +324,7 @@ async function expectRemoteCover(layout: 'desktop' | 'phone') {
         if (!thumb) throw Error("No cover property thumbnail")
         thumb.scrollIntoView({ block: "nearest" })
         const thumbnail = await until(() => thumb.getAttribute("src") === url && thumb.complete && thumb.naturalWidth > 0)
+        if (mode === "preview") return { stored, thumbnail: !!thumbnail }
         const edit = await until(() => root.querySelector(".cm-content .abele-gallery [aria-label^=Edit]"))
         if (!edit) throw Error("No gallery edit action")
         edit.scrollIntoView({ block: "center" })
@@ -402,6 +407,12 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
 
   it('sets and displays a remote cover', () => expectRemoteCover('desktop'), 120_000)
 
+  it(
+    'sets and displays a remote cover in reading view',
+    () => expectRemoteCover('desktop', 'preview'),
+    120_000
+  )
+
   it('clips a long picture title before the close button', async () => {
     const size = windowSize()
     try {
@@ -435,6 +446,12 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     it('copies a remote picture without CORS', expectRemoteCopy, 90_000)
 
     it('sets and displays a remote cover', () => expectRemoteCover('phone'), 120_000)
+
+    it(
+      'sets and displays a remote cover in reading view',
+      () => expectRemoteCover('phone', 'preview'),
+      120_000
+    )
 
     it('clips a long picture title before the close button', () => expectTitleFits('phone'))
   })

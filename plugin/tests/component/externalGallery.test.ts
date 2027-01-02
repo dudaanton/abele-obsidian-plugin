@@ -1,8 +1,11 @@
+import { Menu } from 'obsidian'
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import GalleryView from '@/components/Gallery.vue'
 import { Gallery } from '@/entities/Gallery'
 import { parseImageLine } from '@/helpers/galleryUtils'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
@@ -68,3 +71,48 @@ it.each(['grid', 'masonry', 'slider'])(
     expect(disconnect).toHaveBeenCalled()
   }
 )
+
+it.each([
+  ['![[Media/sample.png]]', 'Media/sample.png'],
+  ['![](https://example.test/sample.png#image)', 'https://example.test/sample.png'],
+])('sets a cover from reading view for %s', async (embed, cover) => {
+  const app = useVault([
+    { path: 'Sample.md', content: embed },
+    { path: 'Media/sample.png', content: 'picture' },
+  ])
+  const config = AbeleConfig.getInstance()
+  const previousAi = config.ai
+  config.ai = { ...DEFAULT_AI_SETTINGS, enabled: false }
+  const file = app.vault.getFileByPath('Sample.md')!
+  const gallery = new Gallery({
+    file,
+    images: [parseImageLine(embed)!],
+    layout: 'grid',
+    height: 300,
+    bg: true,
+    readonly: true,
+  })
+  const wrapper = mount(GalleryView, {
+    props: { gallery },
+    global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
+  })
+  const show = vi.spyOn(Menu.prototype, 'showAtPosition')
+  try {
+    await flushPromises()
+    await wrapper.get('img.abele-gallery__image').trigger('click')
+    await flushPromises()
+    await wrapper.get('.abele-gallery-viewer img').trigger('load')
+    await wrapper.get('.abele-gallery-viewer [aria-label^="More"]').trigger('click')
+    const action = (show.mock.contexts[0] as Menu).items.find(
+      (item) => item.title === 'Set as cover'
+    )
+    expect(action).toBeDefined()
+    action?.handler?.()
+    await flushPromises()
+    expect(app.metadataCache.getFileCache(file)?.frontmatter?.cover).toBe(cover)
+  } finally {
+    wrapper.unmount()
+    show.mockRestore()
+    config.ai = previousAi
+  }
+})

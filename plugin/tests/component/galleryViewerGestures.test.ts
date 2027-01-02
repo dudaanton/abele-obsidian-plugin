@@ -34,8 +34,7 @@ async function open(
   isActive?: () => boolean,
   entries: ViewerImage[] = images,
   snapshot = false,
-  galleryFilePath = '',
-  readonly = false
+  galleryFilePath = ''
 ) {
   ;(GlobalStore.getInstance() as any)._app = buildFakeVault([
     { path: 'Sample.md', content: '' },
@@ -43,7 +42,7 @@ async function open(
   ])
   wrapper = mount(GalleryViewer, {
     attachTo: isActive ? document.body : undefined,
-    props: { images: entries, startIndex: 0, galleryFilePath, isActive, snapshot, readonly },
+    props: { images: entries, startIndex: 0, galleryFilePath, isActive, snapshot },
     global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
   })
   await flushPromises()
@@ -639,15 +638,11 @@ it('offers only the cover action for a decoded remote image and hides it on fail
 })
 
 it.each([
-  ['Sample.md', true, false],
-  ['Sample.md', false, true],
-  ['sample.canvas', false, false],
-  ['missing.md', false, false],
-] as const)(
-  'hides remote cover for %s (snapshot %s, readonly %s)',
-  async (path, snapshot, readonly) => {
-    const viewer = await open(undefined, images, snapshot, path, readonly)
-    await viewer.get('img').trigger('load')
-    expect(viewer.find('[aria-label^="More"]').exists()).toBe(false)
-  }
-)
+  ['Sample.md', true],
+  ['sample.canvas', false],
+  ['missing.md', false],
+] as const)('hides remote cover for %s (snapshot %s)', async (path, snapshot) => {
+  const viewer = await open(undefined, images, snapshot, path)
+  await viewer.get('img').trigger('load')
+  expect(viewer.find('[aria-label^="More"]').exists()).toBe(false)
+})

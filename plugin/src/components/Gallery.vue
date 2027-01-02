@@ -337,7 +337,6 @@
       :images="viewerImages"
       :start-index="viewerStartIndex"
       :gallery-file-path="gallery.filePath"
-      :readonly="gallery.readonly"
       @close="viewerOpen = false"
       @image-changed="imageVersion++"
     />

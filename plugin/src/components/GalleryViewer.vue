@@ -193,7 +193,6 @@ const props = defineProps<{
   /** A viewer opened above one of our dialogs owns Escape before the host's dialog scope. */
   stacked?: boolean
   snapshot?: boolean
-  readonly?: boolean
   isActive?: () => boolean
   chatId?: string
   /** An unsent image: the drawing returned to the chat replaces this attachment. */
@@ -680,16 +679,16 @@ async function downloadImage() {
 }
 
 function coverNote() {
-  if (props.snapshot || props.readonly) return
+  if (props.snapshot) return
   const { app } = GlobalStore.getInstance()
   const file = app.vault.getAbstractFileByPath(props.galleryFilePath)
   if (file instanceof TFile && file.extension === 'md') return file
 }
 
 const coverSource = computed(() => {
-  if (failed.value || loading.value || !coverNote()) return undefined
+  if (failed.value || !coverNote()) return undefined
   if (isLocal.value) return resolveFile()
-  if (currentImage.value.type === 'remote' && media.value) {
+  if (!loading.value && currentImage.value.type === 'remote' && media.value) {
     const loaded = media.value.kind === 'video' ? posterLoaded.value : mediaLoaded.value
     if (loaded) return galleryCoverAddress(media.value, displayUrl.value)
   }
@@ -724,7 +723,7 @@ function showMoreMenu(e: MouseEvent) {
         .onClick(() => reduceSize())
     )
   }
-  if (coverSource.value) {
+  if (isLocal.value ? !failed.value && coverNote() : coverSource.value) {
     menu.addItem((item) =>
       item
         .setTitle(t('screens.viewer.setCover'))
