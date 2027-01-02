@@ -152,11 +152,19 @@ describe('screenshot of a script view', () => {
       observed.push(writes.writers(path))
       return create(path, data)
     })
-    const result = await createScreenshotTool(capture).execute('1', { view: 'feed script' }, undefined, {
-      app: writes.forChat(app, ['earlier-chat', 'screenshot-chat']),
-      interactive: true,
-      scope: ScopeResolver.getInstance(),
-    })
+    const scope = new ScopeResolver()
+    const caller = new ScopeResolver()
+    scope.setCeiling(caller.snapshot())
+    const result = await createScreenshotTool(capture).execute(
+      '1',
+      { view: 'feed script' },
+      undefined,
+      {
+        app: writes.forChat(app, ['earlier-chat', 'screenshot-chat']),
+        interactive: true,
+        scope,
+      }
+    )
     spy.mockRestore()
     expect(observed).toEqual([['earlier-chat', 'screenshot-chat']])
 
@@ -165,12 +173,22 @@ describe('screenshot of a script view', () => {
     expect(shots[0].rect).toEqual({ x: 300, y: 40, width: 500, height: 560 })
     // Kept in the vault and named in the result, which is where the chat reads it back from
     // to show the person the same picture.
-    expect(result.content[0].text).toMatch(/^Screenshot saved: Attachments\/Screenshot Feed \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.png$/)
+    expect(result.content[0].text).toMatch(
+      /^Screenshot saved: Attachments\/Screenshot Feed \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.png$/
+    )
     const saved = result.content[0].text.replace('Screenshot saved: ', '')
     expect(GlobalStore.getInstance().app.vault.getAbstractFileByPath(saved)).not.toBeNull()
+    expect(scope.isInScope(saved)).toBe(true)
+    expect(scope.entries.value).toContainEqual({ type: 'file', path: saved })
+    expect(caller.isInScope(saved)).toBe(false)
+    scope.destroy()
+    caller.destroy()
     const injected = result.injectMessages?.[0].content as Array<Record<string, unknown>>
     expect(injected[0].text).toContain('the visible part of the tab, 500×560')
-    expect(injected[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } })
+    expect(injected[1]).toEqual({
+      type: 'image_url',
+      image_url: { url: 'data:image/png;base64,AAAA' },
+    })
   })
 
   it('takes the tab that is on screen when two share a name', async () => {

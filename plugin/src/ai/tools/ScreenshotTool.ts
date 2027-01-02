@@ -148,8 +148,7 @@ async function picture(
   const redrawn = typeof image !== 'string'
   const dataUrl = typeof image === 'string' ? image : image.dataUrl
   if (redrawn) label += ' (redrawn from the visible content)'
-  const path = await saveImageToVault(dataUrl, nameHint, signal, app)
-  scope.addFile(path)
+  const path = await saveImageToVault(dataUrl, nameHint, signal, app, scope)
   return {
     content: [
       { type: 'text' as const, text: `Screenshot saved: ${path}${redrawn ? ' (redrawn)' : ''}` },
