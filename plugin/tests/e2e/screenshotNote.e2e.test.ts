@@ -68,12 +68,11 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
       )
     )
     expect(result.error).toBeUndefined()
-    for (const [phase, shot] of Object.entries<{ legacyError?: string; layout?: unknown }>({
+    for (const [phase, shot] of Object.entries<{ legacyError?: string }>({
       top: result.top,
       scrolled: result.scrolled,
     })) {
       if (shot.legacyError) console.info('Original clone failed at ' + phase, shot.legacyError)
-      if (shot.layout) console.info('Screenshot layout ' + phase, JSON.stringify(shot.layout))
     }
     if (popout) expect(result.top.overlayColor).toBeGreaterThan(30)
     expect(result.top.color).toBeGreaterThan(30)
@@ -84,8 +83,11 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
       expect(result.scrolled.missingTextLines).toBe(0)
       console.info('Scrolled header controls on screen and in capture', result.scrolled.header)
       if (fallback) {
-        expect(result.scrolled.header.length).toBeGreaterThanOrEqual(3)
-        for (const control of result.scrolled.header) expect(control.match).toBeGreaterThan(0.55)
+        expect(result.top.header.length).toBeGreaterThanOrEqual(3)
+        for (const shot of [result.top, result.scrolled]) {
+          for (const control of shot.header) expect(control.match).toBeGreaterThan(0.55)
+        }
+        expect(result.scrolled.hiddenHeaderMismatch).toBeLessThan(0.15)
         expect(result.top.ellipsisMatch).toBeGreaterThan(0.55)
       }
     }
@@ -196,75 +198,6 @@ function browserScript() {
         textOverflow: 'ellipsis',
       })
       metadata.after(description)
-      function inspectClone(clone: HTMLElement, clones: Map<Element, Element>) {
-        const mount = doc.createElement('div')
-        mount.style.cssText =
-          'position:fixed;left:-20000px;top:0;visibility:hidden;contain:layout;pointer-events:none'
-        const shadow = mount.attachShadow({ mode: 'closed' })
-        shadow.append(clone)
-        doc.body.append(mount)
-        try {
-          function measure(element: Element | undefined | null, base: Element) {
-            if (!element) return null
-            const css = win.getComputedStyle(element)
-            const rect = element.getBoundingClientRect()
-            const origin = base.getBoundingClientRect()
-            return {
-              tag: element.tagName,
-              class: element.getAttribute('class'),
-              display: css.display,
-              margin: [css.marginTop, css.marginRight, css.marginBottom, css.marginLeft],
-              height: css.height,
-              position: css.position,
-              zIndex: css.zIndex,
-              opacity: css.opacity,
-              overflow: [css.overflowX, css.overflowY],
-              scroll: [element.scrollLeft, element.scrollTop],
-              rect: {
-                left: rect.left - origin.left,
-                top: rect.top - origin.top,
-                bottom: rect.bottom - origin.top,
-                width: rect.width,
-              },
-            }
-          }
-          const pair = (element: Element | null) => ({
-            source: measure(element, root),
-            clone: measure(element ? clones.get(element) : null, clone),
-          })
-          return {
-            paragraph: pair(description),
-            parent: pair(description.parentElement),
-            next: pair(description.nextElementSibling),
-            nextBlock: pair(description.nextElementSibling?.firstElementChild ?? null),
-            header: Array.from(root.querySelectorAll('.view-header, svg'))
-              .filter((element) => {
-                if (element.closest('.view-header')) return true
-                const box = element.getBoundingClientRect()
-                const bounds = root.getBoundingClientRect()
-                return (
-                  box.width >= 12 &&
-                  box.height >= 12 &&
-                  box.top >= bounds.top &&
-                  box.bottom < bounds.top + 110 &&
-                  (box.right < bounds.left + 70 || box.left > bounds.right - 100)
-                )
-              })
-              .map((element) => {
-                const chain = []
-                for (let node: Element | null = element; node; node = node.parentElement) {
-                  chain.push(pair(node))
-                  if (node === root) break
-                }
-                return chain
-              }),
-          }
-        } finally {
-          clone.remove()
-          mount.remove()
-        }
-      }
-
       fs.mkdirSync(options.shots, { recursive: true })
 
       if (options.popout) {
@@ -283,6 +216,16 @@ function browserScript() {
         })
         doc.body.append(overlay)
       }
+
+      const headerState = () =>
+        JSON.stringify(
+          Array.from(root.querySelectorAll('.view-header, .view-header svg'), (node) => {
+            const box = node.getBoundingClientRect()
+            const css = win.getComputedStyle(node)
+            return [box.x, box.y, box.width, box.height, css.opacity, css.visibility]
+          })
+        )
+      const topHeaderBoxes = new Map<SVGSVGElement, DOMRect>()
 
       async function sample(name: string, image: HTMLElement, color: number[], inspect: boolean) {
         if (inspect) {
@@ -304,9 +247,6 @@ function browserScript() {
           '/' +
           (options.fallback ? 'phone-clone-' : options.popout ? 'popout-' : 'desktop-') +
           name
-        const reference = inspect
-          ? (await captureRemote.getCurrentWebContents().capturePage(rect)).toDataURL()
-          : ''
         let legacyError: string | undefined
         if (options.fallback) {
           // Capture the same viewport with the original clone options before the corrected shot.
@@ -323,31 +263,23 @@ function browserScript() {
             legacyError = String(error)
           }
         }
-        const renderer = api.slideImageRenderer
-        const toPng = renderer.toPng
-        let layout: ReturnType<typeof inspectClone> | undefined
-        if (options.fallback) {
-          const clones = new Map<Element, Element>()
-          renderer.toPng = (element: HTMLElement, settings: any) =>
-            toPng.call(renderer, element, {
-              ...settings,
-              adjustClonedNode(source: Element, clone: Element, after: boolean) {
-                settings.adjustClonedNode?.(source, clone, after)
-                if (after) clones.set(source, clone)
-              },
-              async onclone(clone: HTMLElement) {
-                await settings.onclone?.(clone)
-                layout = inspectClone(clone, clones)
-              },
-            })
+        if (options.fallback && name === 'scrolled') {
+          let state = headerState()
+          let stableSince = win.performance.now()
+          await need(() => {
+            const current = headerState()
+            if (current !== state) {
+              state = current
+              stableSince = win.performance.now()
+            }
+            return win.performance.now() - stableSince >= 300 ? true : undefined
+          })
         }
-        const result = await (async () => {
-          try {
-            return await tool.execute(name, { path: file.path }, undefined, { app, scope })
-          } finally {
-            if (options.fallback) renderer.toPng = toPng
-          }
-        })()
+        const headerBefore = options.fallback ? headerState() : undefined
+        const reference = inspect
+          ? (await captureRemote.getCurrentWebContents().capturePage(rect)).toDataURL()
+          : ''
+        const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
         if (options.late || options.deferred) rect = lateRect
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
@@ -357,6 +289,9 @@ function browserScript() {
         if (attachment) attachments.add(attachment)
         if (!options.fallback && result.content[0].text.endsWith(' (redrawn)')) {
           throw new Error('Expected native pixels but screenshot used the redraw fallback')
+        }
+        if (headerBefore !== undefined && headerBefore !== headerState()) {
+          throw new Error('Header changed between reference and redraw')
         }
         const png = result.injectMessages[0].content[1].image_url.url
         fs.writeFileSync(prefix + '.png', host.Buffer.from(png.split(',')[1], 'base64'))
@@ -403,6 +338,7 @@ function browserScript() {
         let visibleTextLines = 0
         let missingTextLines = 0
         let header: { reference: number; match: number }[] = []
+        let hiddenHeaderMismatch = 0
         let ellipsisMatch = 0
         let missingInk = 0
         let edgeMismatch = 0
@@ -454,21 +390,43 @@ function browserScript() {
               visibleTextLines++
               if (scan(box, (i) => ink(actual, i)).count < referenceInk / 2) missingTextLines++
             }
-            // On the phone, use the actual glyph boxes in the upper corners. The floating
-            // controls need not be descendants of a desktop .view-header .clickable-icon.
-            header = Array.from(root.querySelectorAll('svg'))
-              .map((svg) => svg.getBoundingClientRect())
-              .filter(
-                (box) =>
-                  box.width >= 12 &&
-                  box.height >= 12 &&
-                  box.top >= rect.y &&
-                  box.bottom < rect.y + 110 &&
-                  (box.right < rect.x + 70 || box.left > rect.x + rect.width - 100)
-              )
-              .map(matchingInk)
-              .filter((control) => control.reference > 10)
-          } else {
+          }
+          if (options.fallback) {
+            const inHeader = (box: DOMRect) =>
+              box.width >= 12 &&
+              box.height >= 12 &&
+              box.top >= rect.y &&
+              box.bottom < rect.y + 110 &&
+              (box.right < rect.x + 70 || box.left > rect.x + rect.width - 100)
+            if (name === 'top') {
+              for (const svg of root.querySelectorAll('svg')) {
+                const box = svg.getBoundingClientRect()
+                if (inHeader(box) && matchingInk(box).reference > 10) topHeaderBoxes.set(svg, box)
+              }
+            }
+            for (const [svg, topBox] of topHeaderBoxes) {
+              const box = svg.getBoundingClientRect()
+              let visible = inHeader(box)
+              for (
+                let node: Element | null = svg;
+                visible && node && node !== root;
+                node = node.parentElement
+              ) {
+                const css = win.getComputedStyle(node)
+                visible = Number(css.opacity) > 0 && css.visibility === 'visible'
+              }
+              if (visible) {
+                header.push(matchingInk(box))
+              } else {
+                const mismatch = scan(topBox, differs)
+                hiddenHeaderMismatch = Math.max(
+                  hiddenHeaderMismatch,
+                  mismatch.count / Math.max(1, mismatch.total)
+                )
+              }
+            }
+          }
+          if (name !== 'scrolled') {
             const clamp = scan(description.getBoundingClientRect(), differs)
             clampMismatch = clamp.total ? clamp.count / clamp.total : 1
             const line = description.getBoundingClientRect()
@@ -515,11 +473,11 @@ function browserScript() {
         }
         return {
           legacyError,
-          layout,
           galleryOffset,
           visibleTextLines,
           missingTextLines,
           header,
+          hiddenHeaderMismatch,
           ellipsisMatch,
           color: colored.count,
           overlayColor: overlay
