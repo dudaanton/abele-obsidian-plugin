@@ -68,9 +68,6 @@
   "chat.backgroundPausedHttp": {
     "englishHash": "040d6aa5d44c5f639f543cd951cbcf23a45e899f48bbeb45ef74a0316c0f3b9b"
   },
-  "chat.backgroundResumeHttp": {
-    "englishHash": "f91383fadfc6e5db4decec14caf76ee77902aa67741c3bf7a77fee3b4a0aa625"
-  },
   "chat.backgroundWaitingHttp": {
     "englishHash": "7ac2d65deb6a4d2ff510a91fb2b606c0ece83d2a48781e9b454bacb3948e5ceb"
   },
@@ -101,23 +98,35 @@
   "chat.backgroundUnread": {
     "englishHash": "605f74198f65457f01fed215114dc165659c99401f50c7d5a0479bc277c1cad2"
   },
-  "chat.backgroundResume": {
-    "englishHash": "4b98bde82ea295447344ed5cbcdedc1c61ea1618c9d5badf0b314533c9009536"
-  },
   "chat.backgroundGap": {
     "englishHash": "b9afac6e10f6419d290ebdd6c14133c3c215233c121ce1031181f131c8e31cbe"
   },
   "chat.backgroundStorageFull": {
     "englishHash": "4a514cd7c35746a35350fb24a83d31dfdc83e24c76dadcce4d153a33e92f3ef0"
   },
-  "chat.backgroundStopped": {
-    "englishHash": "a79ea53ace01a02474b8c808a9ae7a5fe42bc04bfeed5b8c7f8962bf15ea07b7"
+  "chat.backgroundRunningTitle": {
+    "englishHash": "15ce6468cd8f7458f52541e6498a50165e519d5c3cc14abb274d337670d73417"
   },
-  "chat.backgroundStoppedCount": {
-    "englishHash": "0d3bd1f681abdfadcf428d7f6e658b8ba2ef9865cd913a21e13709ca982cb254"
+  "chat.backgroundPausedTitle": {
+    "englishHash": "b0c0000eeb008e928451aa5aedb4b37809c401b106a47f8d281806874ebc21fc"
   },
-  "chat.fileTriggersStopped": {
-    "englishHash": "98a016659ef51f424f5ed2c3b91f37a2ac5b8a4d82b3c3f387128a0801d1a287"
+  "chat.backgroundFinishedTitle": {
+    "englishHash": "1d299617f7c8a9affa7e06f72558b30d2f6597da7aeee86868609b3bcee9d051"
+  },
+  "chat.backgroundRunningNames": {
+    "englishHash": "4e04cc9c1c2d17f1629b47de6262ae0145c959fbeded9bd7b771c76fd53ef593"
+  },
+  "chat.backgroundPausedNames": {
+    "englishHash": "5deaf42403df95f83197902f44e4d1987ece20c8c9b3ac516ea2e7adc3a07791"
+  },
+  "chat.backgroundPausedMultipleNames": {
+    "englishHash": "5b159b9c0b5780711eb3efb9ab4d157f020b9c2ca85bb16c3df5e820ab24cba7"
+  },
+  "chat.backgroundFinishedNames": {
+    "englishHash": "93fdbc2a89e0eebc2e6da8648ebe051cd714b4a13057d0319ea4e6aef1ed4025"
+  },
+  "chat.backgroundMoreNames": {
+    "englishHash": "a9f1ccbfee4d93181c9526e477da2756363570c329fa0eaf038783958502faec"
   },
   "chat.backgroundTasks": {
     "englishHash": "bbf7b03b1ce36e24a26da011d7e5d7be23871db8b5eae14789385fca86500af8"
@@ -155,14 +164,8 @@
   "chat.fileTriggerPaused": {
     "englishHash": "03be296a7fc9065df5fea9298325c7f9a160b7afb0ca13c7404e27c79c5c395d"
   },
-  "chat.resumeFileTrigger": {
-    "englishHash": "3268aeb0cfdb5179d547436f7d051f9c919e1156c4517dc4a5fafac0a1af75e8"
-  },
   "chat.fileTriggers": {
     "englishHash": "9f7353e9a03b06416bc0f5fe564b1d9910514ba15d2608cf830d4cf9ee3363a0"
-  },
-  "chat.fileTriggersCount": {
-    "englishHash": "45ac6d70fa2b910c208c582e93dffe1dba32c6fed5a9ebaa91dc4a1b2bc5ee78"
   },
   "chat.fileTriggersEmpty": {
     "englishHash": "9ebefd5abdd4d634a427c0ee2438b876c2c0720426ffb7ed68c79f0e2bacf65a"

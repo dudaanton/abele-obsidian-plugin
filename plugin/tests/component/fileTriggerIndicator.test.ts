@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
 import { backgroundCommandEntries } from '@/automations/VaultBackgroundCommands'
 import FileTriggerIndicator from '@/components/FileTriggerIndicator.vue'
+import Icon from '@/components/obsidian/Icon.vue'
 import Modal from '@/components/obsidian/Modal.vue'
 
 vi.mock('@/automations/VaultFileTriggers', async () => {
@@ -32,7 +33,7 @@ it('shows a positive count and keeps the open list after the final trigger is re
     expect(wrapper.find(indicator).exists()).toBe(false)
     fileTriggerEntries.value = [{ id: 'sample', chat, paths: ['sample.md'], createdAt: 0 }]
     await nextTick()
-    expect(wrapper.get(indicator).attributes('aria-label')).toBe('File triggers (1)')
+    expect(wrapper.get(indicator).attributes('aria-label')).toBe('Running: sample.md')
     await wrapper.get(indicator).trigger('click')
     expect(wrapper.getComponent(Modal).text()).toContain('sample.md')
 
@@ -68,12 +69,19 @@ it('counts file watches and commands together and stops the selected task', asyn
         wakePaused: false,
         hasPending: false,
         policy: { wake: 'completion' },
-        command: { node: 'node', nodeIdentity: 'sample-node', stream: 'stream', path: chat },
+        command: {
+          node: 'node',
+          nodeIdentity: 'sample-node',
+          stream: 'stream',
+          path: chat,
+          title: 'Sample command',
+        },
       },
     ]
     await nextTick()
     const icon = wrapper.get('.abele-file-trigger-indicator .clickable-icon')
-    expect(icon.attributes('aria-label')).toBe('1 in the background · File triggers (1)')
+    expect(icon.attributes('aria-label')).toBe('Running: Sample command, sample.md')
+    expect(icon.text()).toBe('2')
     await icon.trigger('click')
     await wrapper.get('[aria-label="Stop this task"]').trigger('click')
     expect(stopCommand).toHaveBeenCalledExactlyOnceWith('owner', 'job')
@@ -202,12 +210,65 @@ it('groups paused watches separately and keeps their resume action', async () =>
         .findAll('.abele-file-trigger-indicator .clickable-icon')
         .map((icon) => [icon.attributes('aria-label'), icon.text()])
     ).toEqual([
-      ['File triggers (1)', '1'],
-      ['Stopped or paused: 1', '1'],
+      ['Running: active.md', '1'],
+      ['Paused: paused.md. Open to start it again', '1'],
     ])
-    await wrapper.get('[aria-label="Stopped or paused: 1"]').trigger('click')
-    expect(wrapper.getComponent(Modal).text()).toContain('Paused file watches')
-    expect(wrapper.get('[aria-label="Resume file trigger"]').exists()).toBe(true)
+    expect(wrapper.findAllComponents(Icon).map((icon) => icon.props('icon'))).toEqual([
+      'circle-play',
+      'circle-pause',
+    ])
+    await wrapper.get('[aria-label="Paused: paused.md. Open to start it again"]').trigger('click')
+    expect(wrapper.getComponent(Modal).text()).toContain('Paused')
+    expect(wrapper.get('[aria-label="Start"]').exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    fileTriggerEntries.value = []
+  }
+})
+
+it('shows finished unread output without a count and hides finished read output', async () => {
+  const chat = 'Chats/sample.abchat'
+  const wrapper = mount(FileTriggerIndicator, { props: { chat } })
+  try {
+    backgroundCommandEntries.value = [
+      {
+        id: 'export',
+        chat,
+        cursor: 0,
+        terminal: { kind: 'exit', code: 0 },
+        unread: 1,
+        wakePaused: false,
+        hasPending: false,
+        policy: { wake: 'completion' },
+        command: { node: '', nodeIdentity: '', stream: '', path: chat, title: 'Sample export' },
+      },
+    ]
+    await nextTick()
+    expect(wrapper.get('button').attributes('aria-label')).toBe('Finished: Sample export')
+    expect(wrapper.get('button').text()).toBe('')
+    expect(wrapper.getComponent(Icon).props('icon')).toBe('circle-check')
+    backgroundCommandEntries.value = [{ ...backgroundCommandEntries.value[0], unread: 0 }]
+    await nextTick()
+    expect(wrapper.find('button').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+    backgroundCommandEntries.value = []
+  }
+})
+
+it('shortens long paths and names only the first two watches', () => {
+  const chat = 'Chats/sample.abchat'
+  fileTriggerEntries.value = [
+    { id: 'long', chat, paths: ['folder/'.repeat(20) + 'sample.md'], createdAt: 0 },
+    { id: 'second', chat, paths: ['second.md'], createdAt: 0 },
+    { id: 'third', chat, paths: ['third.md'], createdAt: 0 },
+  ]
+  const wrapper = mount(FileTriggerIndicator, { props: { chat } })
+  try {
+    const label = wrapper.get('button').attributes('aria-label')
+    expect(label).toMatch(/^Running: .*sample\.md, second\.md and 1 more$/)
+    expect(label.length).toBeLessThan(110)
+    expect(wrapper.get('button').text()).toBe('3')
   } finally {
     wrapper.unmount()
     fileTriggerEntries.value = []

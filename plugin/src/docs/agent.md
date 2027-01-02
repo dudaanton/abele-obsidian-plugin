@@ -359,6 +359,10 @@ their links will need mending by hand.
 
 ## Background work in local chats
 
+The Background activity badge shows how many tasks are running or paused. If neither
+group has tasks, a check mark signals unread finished output. The tooltip names the
+tasks, and opening the badge shows Running, Paused, and Finished sections.
+
 Closing a chat tab stops its listener and pauses file watches, HTTP polls, and
 automatic wakes. Running commands, scripts, and one-shot requests can finish and
 keep their output. Background work never opens a closed chat. Reopen the chat

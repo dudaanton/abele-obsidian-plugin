@@ -1296,3 +1296,10 @@ per finance note and 1 per task, and `NoteRelations` looked fast. At realistic d
 (~2 links per finance note, ~3 per task, ~9 per journal, ~6 per note) the same code took
 seconds on a single group note — a quadratic backlink lookup that only a densely linked
 vault made visible at all.
+
+
+### Background activity indicators
+
+The listener fixture checks the Running and Paused badges in the chat header,
+agents list, and chat tree. The Background activity dialog also lists Finished
+tasks. A finished-only badge is a check mark without a number.

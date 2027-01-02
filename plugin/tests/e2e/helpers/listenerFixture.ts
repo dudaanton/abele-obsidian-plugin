@@ -211,12 +211,12 @@ return op==='ack'?true:reply.data`
         return true
       }
       fixture.badge=label=>until('background badge '+label,()=>[...panel.querySelectorAll('.abele-file-trigger-indicator button')]
-        .some(button=>button.getAttribute('aria-label')===label&&button.textContent.trim()==='1'))
+        .some(button=>button.getAttribute('aria-label')?.startsWith(label)&&button.textContent.trim()==='1'))
       fixture.surface=async(action,label)=>{
         const dismiss=${modalDismiss.toString()}
         const surfaces=window.__e2eHost?.surfaces??workspaceDoc
         const hasBadge=root=>[...root.querySelectorAll('.abele-file-trigger-indicator button')]
-          .some(button=>button.getAttribute('aria-label')===label&&button.textContent.trim()==='1')
+          .some(button=>button.getAttribute('aria-label')?.startsWith(label)&&button.textContent.trim()==='1')
         const closeModal=async(root)=>{
           const container=root?.closest('.modal-container')
           if(container){dismiss(container)?.click();await until('modal dismissed',()=>!container.isConnected)}
@@ -247,7 +247,7 @@ return op==='ack'?true:reply.data`
           const card=[...surfaces.querySelectorAll('.abele-agents .abele-card')]
             .find(row=>row.textContent.includes(backup.paths.at(-1))&&hasBadge(row))
           const button=[...card.querySelectorAll('.abele-file-trigger-indicator button')]
-            .find(button=>button.getAttribute('aria-label')===label)
+            .find(button=>button.getAttribute('aria-label')?.startsWith(label))
           button.click()
           await until('closed listener dialog',()=>state()?.textContent.includes('Paused'))
         }else{
@@ -295,8 +295,8 @@ return op==='ack'?true:reply.data`
     shot('approval')
     await evalLong('window.__sampleInbox.start()')
     await row('Listening', 'listening')
-    expect(await evalLong("window.__sampleInbox.badge('1 in the background')")).toBe('true')
-    if (!phone || emulated) await captureRows('active', '1 in the background')
+    expect(await evalLong("window.__sampleInbox.badge('Running: ')")).toBe('true')
+    if (!phone || emulated) await captureRows('active', 'Running: ')
     expect(
       await evalLong(`window.__sampleInbox.state().parentElement.textContent.includes('0 pending')`)
     ).toBe('false')
@@ -309,12 +309,12 @@ return op==='ack'?true:reply.data`
       await evalLong('window.__sampleInbox.startDialog()')
       await evalLong("window.__sampleInbox.click('Stop')")
       await row('Paused', 'paused')
-      expect(await evalLong("window.__sampleInbox.badge('Stopped or paused: 1')")).toBe('true')
-      await captureRows('stopped', 'Stopped or paused: 1')
+      expect(await evalLong("window.__sampleInbox.badge('Paused: ')")).toBe('true')
+      await captureRows('stopped', 'Paused: ')
       await evalLong(
         'window.__abeleTest.ChatService.getInstance().closeTab(window.__sampleInbox.sessions.a.id)'
       )
-      await captureRows('closed', 'Stopped or paused: 1', false)
+      await captureRows('closed', 'Paused: ', false)
       return
     }
     if (phone) {
@@ -351,8 +351,8 @@ return op==='ack'?true:reply.data`
     await row('Queue full', 'full')
     await evalLong("window.__sampleInbox.click('Stop')")
     await row('Paused', 'paused')
-    expect(await evalLong("window.__sampleInbox.badge('Stopped or paused: 1')")).toBe('true')
-    if (!phone) await captureRows('stopped', 'Stopped or paused: 1')
+    expect(await evalLong("window.__sampleInbox.badge('Paused: ')")).toBe('true')
+    if (!phone) await captureRows('stopped', 'Paused: ')
     full = false
     const stopped = polls.a
     if (!phone) {
@@ -365,7 +365,7 @@ return op==='ack'?true:reply.data`
       await evalLong(
         'window.__abeleTest.ChatService.getInstance().closeTab(window.__sampleInbox.sessions.a.id)'
       )
-      await captureRows('closed', 'Stopped or paused: 1', false)
+      await captureRows('closed', 'Paused: ', false)
       available = 0
       reloadPlugin()
       const afterPlugin = polls.b

@@ -1,19 +1,12 @@
 <template>
-  <span v-if="visible || stoppedCount || open" class="abele-file-trigger-indicator" @click.stop>
+  <span v-if="badges.length || open" class="abele-file-trigger-indicator" @click.stop>
     <Icon
-      v-if="visible"
-      icon="eye"
-      :text-right="String(activeWatches.length + active.length)"
-      :label="label"
-      :tooltip="label"
-      @click="open = true"
-    />
-    <Icon
-      v-if="stoppedCount"
-      icon="eye-off"
-      :text-right="String(stoppedCount)"
-      :label="stoppedLabel"
-      :tooltip="stoppedLabel"
+      v-for="badge in badges"
+      :key="badge.icon"
+      :icon="badge.icon"
+      :class="badge.style"
+      :text-right="badge.count"
+      :label="badge.label"
       @click="open = true"
     />
     <Modal
@@ -24,7 +17,8 @@
       modal-class="abele-file-trigger-modal"
       @close="open = false"
     >
-      <Section v-for="group in taskGroups" :key="group.title" :title="group.title">
+      <Section v-for="group in groups" :key="group.icon" :title="group.title">
+        <template #lead><Icon :icon="group.icon" /></template>
         <template v-for="task in group.rows" :key="task?.id ?? 'finished'">
           <Setting v-if="!task" :name="t('chat.backgroundFinished', { count: finished.length })">
             <Icon
@@ -35,7 +29,7 @@
             <Icon icon="trash-2" :label="t('chat.backgroundClear')" @click="clearFinished" />
           </Setting>
           <template v-else-if="task.listener">
-            <Setting :name="task.command?.title || task.listener.script">
+            <Setting :name="taskTitle(task)">
               <template #desc>
                 <div class="abele-listener-state">{{ listenerStatus(task) }}</div>
                 <div>
@@ -70,7 +64,7 @@
               />
             </Setting>
           </template>
-          <Setting v-else :name="task.command?.title || t('chat.command')">
+          <Setting v-else :name="taskTitle(task)">
             <template #desc>
               <code
                 v-if="task.command?.commandLine"
@@ -108,14 +102,14 @@
             <Icon
               v-if="task.wakePaused"
               icon="play"
-              :tooltip="t('chat.backgroundResume')"
+              :tooltip="t('chat.listenerStart')"
               @click="resume(task.chat, task.id)"
             />
             <Icon icon="terminal" :tooltip="t('chat.backgroundOutput')" @click="showOutput(task)" />
             <Icon
               v-if="task.observedState === 'http_paused' && !task.command?.stopRequested"
               icon="play"
-              :tooltip="t('chat.backgroundResumeHttp')"
+              :tooltip="t('chat.listenerStart')"
               @click="retryHttp(task)"
             />
             <Icon
@@ -127,10 +121,8 @@
             />
           </Setting>
         </template>
-      </Section>
-      <Section v-for="group in watchGroups" :key="group.title" :title="group.title">
-        <EmptyState v-if="!group.rows.length" :text="t('chat.fileTriggersEmpty')" />
-        <Setting v-for="entry in group.rows" :key="entry.id" :name="entry.paths.join(', ')">
+
+        <Setting v-for="entry in group.watches" :key="entry.id" :name="entry.paths.join(', ')">
           <template #name>
             <div class="abele-file-trigger-paths">
               <div v-for="path in entry.paths" :key="path">{{ path }}</div>
@@ -147,7 +139,7 @@
             v-if="entry.paused"
             icon="play"
             class="abele-file-trigger-resume"
-            :tooltip="t('chat.resumeFileTrigger')"
+            :tooltip="t('chat.listenerStart')"
             @click="vaultFileTriggers().resume(entry.chat, entry.id)"
           />
           <Icon
@@ -157,6 +149,7 @@
           />
         </Setting>
       </Section>
+      <EmptyState v-if="!groups.length" :text="t('chat.fileTriggersEmpty')" />
     </Modal>
   </span>
 </template>
@@ -213,36 +206,80 @@ const stopped = computed(() =>
 const finished = computed(() => tasks.value.filter((task) => task.terminal).sort(newest))
 const activeWatches = computed(() => entries.value.filter((entry) => !entry.paused))
 const stoppedWatches = computed(() => entries.value.filter((entry) => entry.paused))
-const stoppedCount = computed(() => stopped.value.length + stoppedWatches.value.length)
-const stoppedLabel = computed(() => t('chat.backgroundStoppedCount', { count: stoppedCount.value }))
-const taskGroups = computed(() =>
+const unread = computed(() => finished.value.filter((task) => task.unread))
+const groups = computed(() =>
   [
     {
-      title: t('chat.backgroundTasks'),
-      rows: [
-        ...active.value,
-        ...(finished.value.length ? [null] : []),
-        ...(historyOpen.value ? finished.value : []),
-      ],
+      title: t('chat.backgroundRunningTitle'),
+      icon: 'circle-play',
+      rows: active.value,
+      watches: activeWatches.value,
     },
-    { title: t('chat.backgroundStopped'), rows: stopped.value },
-  ].filter((group) => group.rows.length)
+    {
+      title: t('chat.backgroundPausedTitle'),
+      icon: 'circle-pause',
+      rows: stopped.value,
+      watches: stoppedWatches.value,
+    },
+    {
+      title: t('chat.backgroundFinishedTitle'),
+      icon: 'circle-check',
+      rows: finished.value.length ? [null, ...(historyOpen.value ? finished.value : [])] : [],
+      watches: [],
+    },
+  ].filter((group) => group.rows.length || group.watches.length)
 )
-const watchGroups = computed(() =>
-  [
-    { title: t('chat.fileTriggers'), rows: activeWatches.value },
-    { title: t('chat.fileTriggersStopped'), rows: stoppedWatches.value },
-  ].filter(
-    (group) =>
-      group.rows.length ||
-      (!entries.value.length && !tasks.value.length && group.rows === activeWatches.value)
-  )
-)
-const visible = computed(() =>
-  Boolean(
-    activeWatches.value.length || active.value.length || finished.value.some((task) => task.unread)
-  )
-)
+
+function taskTitle(task: Task) {
+  return task.command?.title || task.listener?.script || t('chat.command')
+}
+
+function shortName(name: string, fromEnd = false) {
+  const characters = Array.from(name.replace(/\s+/g, ' ').trim())
+  if (characters.length <= 32) return characters.join('')
+  return fromEnd ? '…' + characters.slice(-31).join('') : characters.slice(0, 31).join('') + '…'
+}
+
+function names(tasks: Task[], watches: typeof entries.value = []) {
+  const titles = [
+    ...tasks.slice(0, 2).map((task) => shortName(taskTitle(task))),
+    ...watches.slice(0, 2).map((entry) => shortName(entry.paths.join(', '), true)),
+  ]
+    .slice(0, 2)
+    .join(', ')
+  const count = tasks.length + watches.length - 2
+  return count > 0 ? t('chat.backgroundMoreNames', { names: titles, count }) : titles
+}
+
+const badges = computed(() => {
+  const rows: { icon: string; style: string; label: string; count?: string }[] = []
+  const running = active.value.length + activeWatches.value.length
+  const paused = stopped.value.length + stoppedWatches.value.length
+  if (running)
+    rows.push({
+      icon: 'circle-play',
+      style: 'abele-background-running-badge',
+      count: String(running),
+      label: t('chat.backgroundRunningNames', { names: names(active.value, activeWatches.value) }),
+    })
+  if (paused)
+    rows.push({
+      icon: 'circle-pause',
+      style: 'abele-background-paused-badge',
+      count: String(paused),
+      label: t(paused === 1 ? 'chat.backgroundPausedNames' : 'chat.backgroundPausedMultipleNames', {
+        names: names(stopped.value, stoppedWatches.value),
+      }),
+    })
+  if (!rows.length && unread.value.length)
+    rows.push({
+      icon: 'circle-check',
+      style: 'abele-background-finished-badge',
+      label: t('chat.backgroundFinishedNames', { names: names(unread.value) }),
+    })
+  return rows
+})
+
 async function clearFinished() {
   if (props.chat) await vaultBackgroundCommands().clearFinished(props.chat)
 }
@@ -274,12 +311,6 @@ function metadata(task: (typeof tasks.value)[number]): string {
     .filter(Boolean)
     .join('\u00a0· ')
 }
-const label = computed(() => {
-  const watches = t('chat.fileTriggersCount', { count: activeWatches.value.length })
-  if (!active.value.length && activeWatches.value.length) return watches
-  const commands = t('chat.backgroundCount', { count: active.value.length })
-  return activeWatches.value.length ? `${commands} · ${watches}` : commands
-})
 type Task = (typeof tasks.value)[number]
 function listenerStatus(task: Task) {
   if (task.observedState === 'listener_branch')
@@ -410,6 +441,15 @@ async function retryHttp(task: Task) {
   align-items: center;
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
+}
+.abele-background-running-badge {
+  --icon-color: var(--interactive-accent);
+}
+.abele-background-paused-badge {
+  --icon-color: var(--text-faint);
+}
+.abele-background-finished-badge {
+  --icon-color: var(--text-muted);
 }
 .abele-file-trigger-paths {
   overflow-wrap: anywhere;
