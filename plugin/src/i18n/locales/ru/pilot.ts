@@ -515,6 +515,7 @@ export const ru = {
   'commands.preview-presentation': 'Предпросмотр презентации рядом с редактором',
   'commands.play-presentation': 'Запустить презентацию',
   'commands.present-presentation': 'Показать презентацию с экраном докладчика',
+  'commands.show-open-chats': 'Показать открытые чаты',
   'commands.agents': 'Агенты',
   'ribbon.agents': 'Агенты',
   'commands.comment-here': 'Прокомментировать здесь',

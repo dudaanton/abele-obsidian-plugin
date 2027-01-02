@@ -620,6 +620,42 @@
   "chatTree.createFailed": {
     "englishHash": "a513083f04a100dbca808a16e4e274b5904863065ca1823c3d99cae48a3cd2d7"
   },
+  "chatTree.paneTitle": {
+    "englishHash": "834546783fa4068a86508c49f6194cf409acf18e1b62125c9959baee25a4b1fa"
+  },
+  "chatTree.paneEmpty": {
+    "englishHash": "a98dee1df94d88990e43383f7ca926ad066ea888f5e6471b030bc0349017fff0"
+  },
+  "chatTree.paneLoadFailed": {
+    "englishHash": "b585d084bb474b7750fae8358f2d9ff116cc0c1e038ef3930665a96f9e6fd83d"
+  },
+  "chatTree.activityQuestion": {
+    "englishHash": "b05e48639dbeb8e325070a28ff3efd2656da4d3a8a3dc3c37bacc188b9205101"
+  },
+  "chatTree.activityOffline": {
+    "englishHash": "d2f90dc2906c53d4cb1c2c9223b816c2bc4ca6d45920c7a65e972f043679356b"
+  },
+  "chatTree.activityInterrupted": {
+    "englishHash": "ec8913fc87154c65229e1bf72c6f5745be2c2e839b600c8a54555f8f765af372"
+  },
+  "chatTree.activityWriting": {
+    "englishHash": "0f846823e30e2192ee063371beef5b93e68e366be71c3394ea1d2f5dbc22cde8"
+  },
+  "chatTree.activityListening": {
+    "englishHash": "355df19b3b60c892598de33104f985b5eb9449b71ccfdd32264b1e5ac55b5bc1"
+  },
+  "chatTree.activityFinished": {
+    "englishHash": "1d299617f7c8a9affa7e06f72558b30d2f6597da7aeee86868609b3bcee9d051"
+  },
+  "chatTree.activityUnread": {
+    "englishHash": "b880e3dbc82e587d07780873c2b19ee178b674e67f3e19941e601a6a2f7489f3"
+  },
+  "chatTree.activityMoreTools": {
+    "englishHash": "38fd12d1d31d6b601cc734a65983ec6659ed5337e35bc1e606fe20569e620a7d"
+  },
+  "chatTree.activityQueued": {
+    "englishHash": "4ef464ac32c09095c1323e801769fe698c787af800736a5b240f9137a40ad5b1"
+  },
   "chatTree.chats": {
     "englishHash": "9eaca1c7d9480ea9ccbfa952ab1f41b8a984f9f09348c7b011867f95acd0f240"
   },

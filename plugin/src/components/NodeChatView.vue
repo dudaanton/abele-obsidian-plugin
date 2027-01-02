@@ -356,6 +356,8 @@ import type { ViewerImage } from '@/helpers/viewerImage'
 import { nodeChatImages, nodeImageKey } from '@/node/nodeChatImages'
 import { isNodeImagePath } from '@/node/nodeImagePreview'
 import { NodePathService } from '@/node/NodePathService'
+import { useSeenChatResult } from './chatTree/useSeenChatResult'
+import { assistantCompletion } from '@/chats/ChatActivity'
 import { nodeErrorNotice } from '@/node/errorNotice'
 import { CHAT_IMAGE_GALLERY } from '@/composables/useChatImageGallery'
 import { chatScrollDownVisibility } from '@/composables/chatScrollDownVisibility'
@@ -669,6 +671,17 @@ const expanded = ref(false),
   sending = ref(false),
   permissionFixture = ref(false)
 const scroller = ref<HTMLElement>()
+const visibleCompletion = computed(() =>
+  props.presenter.isStreaming.value
+    ? undefined
+    : assistantCompletion(props.presenter.messages.value.slice(-24).reverse())
+)
+useSeenChatResult(scroller, () => {
+  const { registrationId, sessionId } = props.presenter.reference
+  const completion = visibleCompletion.value
+  return completion ? { chat: `node:${registrationId}:${sessionId}`, completion } : undefined
+})
+
 const segments = computed(() =>
   nodeChatSegments(
     presentation.value.messages,

@@ -22,6 +22,7 @@
       :role="flush ? undefined : 'treeitem'"
       :tabindex="inert ? undefined : 0"
       :aria-expanded="collapsible ? !collapsed : undefined"
+      :title="tooltip"
       :aria-current="active ? 'true' : undefined"
       :aria-disabled="disabled || undefined"
       :data-path="path"
@@ -62,7 +63,12 @@
           @blur="blurRename"
           >{{ renameText }}</span
         >
-        <span v-else class="abele-tree-item__text">{{ text }}</span>
+        <span v-else class="abele-tree-item__text"
+          ><slot name="title">{{ text }}</slot></span
+        >
+        <div v-if="$slots.secondary && !renaming" class="abele-tree-item__secondary">
+          <slot name="secondary" />
+        </div>
         <span v-if="note && !renaming" class="abele-tree-item__note">{{ note }}</span>
       </div>
       <div
@@ -110,6 +116,7 @@ const props = withDefaults(
     where?: string
     /** The row in words, where its glyph and faintness already say it: its tooltip. */
     label?: string
+    tooltip?: string
     /** The row stands for what is shown now. */
     active?: boolean
     /** Has children to fold: draws the arrow, and shows the default slot while open. */
@@ -141,6 +148,7 @@ const props = withDefaults(
     note: undefined,
     where: undefined,
     label: undefined,
+    tooltip: undefined,
     flair: undefined,
     active: false,
     collapsible: false,
@@ -510,6 +518,19 @@ watch(() => [props.icon, props.collapsible], draw, { flush: 'post' })
 .abele-tree-item_plain > .abele-tree-item__self:hover .tree-item-flair,
 .abele-tree-item_disabled > .abele-tree-item__self:hover .tree-item-flair {
   color: var(--text-faint);
+}
+.abele-tree-item__inner:has(> .abele-tree-item__secondary) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 0;
+
+  > .abele-tree-item__text {
+    grid-column: 2;
+  }
+}
+.abele-tree-item__secondary {
+  grid-column: 2;
+  min-width: 0;
 }
 .abele-tree-item__inner {
   display: flex;

@@ -3,8 +3,12 @@
        chat reads faint and opens again by the same press. -->
   <TreeItem
     class="abele-chat-tree__chat"
-    :class="{ 'abele-chat-tree__chat_closed': !chat.open }"
+    :class="{
+      'abele-chat-tree__chat_closed': !chat.open,
+      'abele-chat-tree__chat_unread': activity?.unread,
+    }"
     :text="chat.title"
+    :tooltip="activity ? label : undefined"
     :renaming="renaming"
     :icon="chat.nested ? KIND_ICON[chat.nested] : undefined"
     :label="label"
@@ -23,17 +27,25 @@
     @dragstart.stop="dragged = chat.id"
     @dragend="dragged = null"
   >
+    <template v-if="titleEnd" #title>
+      <span class="abele-chat-tree__basename">{{ chat.title.slice(0, -titleEnd.length) }}</span>
+      <span>{{ titleEnd }}</span>
+    </template>
+    <template v-if="activity" #secondary>
+      <ChatActivityLine :activity="activity" />
+    </template>
     <template #end>
       <FileTriggerIndicator :chat="triggerChat" />
       <!-- Under the pointer the close glyph takes the place of these, as in any row of ours. -->
       <span class="abele-chat-tree__codes" :class="{ 'abele-tree-item__under-actions': chat.open }">
-        <time v-if="chat.at" class="abele-chat-tree__time">{{ timeOf(chat.at) }}</time>
+        <ChatActivityTime v-if="activity" :at="activity.at" />
+        <time v-else-if="chat.at" class="abele-chat-tree__time">{{ timeOf(chat.at) }}</time>
         <span
           ref="dot"
           class="abele-chat-tree__dot"
-          :class="chat.state && `abele-chat-tree__dot_${chat.state}`"
-          :role="chat.state ? 'img' : undefined"
-          :aria-label="chat.state ? stateWords : undefined"
+          :class="state && `abele-chat-tree__dot_${state}`"
+          :role="state ? 'img' : undefined"
+          :aria-label="state ? stateWords : undefined"
         />
       </span>
     </template>
@@ -69,17 +81,31 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { FuzzySuggestModal, Menu, Platform, setTooltip } from 'obsidian'
 import dayjs from 'dayjs'
-import { streamBDate } from '@/i18n/streamBDate'
+import { streamBDate, streamBTime } from '@/i18n/streamBDate'
+import { formatChatActivity } from './formatChatActivity'
+import ChatActivityLine from './ChatActivityLine.vue'
+import ChatActivityTime from './ChatActivityTime.vue'
+import { OPEN_CHATS_VISIBLE, openChatsActivity } from './openChatsPresentation'
+import { useChatActivity } from '@/chats/useChatActivity'
 import FileTriggerIndicator from '../FileTriggerIndicator.vue'
 import { ChatService } from '@/ai/ChatService'
 import Icon from '../obsidian/Icon.vue'
 import TreeItem from '../obsidian/TreeItem.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { chatsOf, useChatTreeSource, foldersOf, type ChatTreeChat } from '@/chats/chatTree'
-import { dragged, foldsOf, KIND_ICON, KIND_WORDS, matches, STATE_WORDS } from './chatTreeView'
+import {
+  CHAT_TREE_FOLDS,
+  CHAT_TREE_PERSISTENT,
+  dragged,
+  foldsOf,
+  KIND_ICON,
+  KIND_WORDS,
+  matches,
+  STATE_WORDS,
+} from './chatTreeView'
 import { confirmDialog } from '../obsidian/dialogs'
 
 const props = defineProps<{
@@ -104,16 +130,20 @@ const renaming = computed(
 )
 const phone = Platform.isPhone
 
-/** Closed descendants stay with their parent; search still respects the archive toggle. */
-const kids = computed(() =>
-  (props.chat.children ?? []).filter(
-    (k) =>
-      (!props.query.trim() || k.open || props.withClosed) &&
-      (!props.query.trim() ||
-        [k, ...chatsOf(k.children ?? [])].some((x) => matches(x.title, props.query)))
+const persistent = inject(CHAT_TREE_PERSISTENT, false)
+/** An open descendant stays reachable through a closed branch. */
+const kids = computed(() => {
+  const children = props.chat.children ?? []
+  if (!props.query.trim()) return children
+  return children.filter((child) =>
+    [child, ...chatsOf(child.children ?? [])].some(
+      (candidate) =>
+        matches(candidate.title, props.query) &&
+        (props.withClosed || (persistent ? candidate.open : child.open))
+    )
   )
-)
-const folds = foldsOf()
+})
+const folds = inject(CHAT_TREE_FOLDS) ?? foldsOf()
 watch(
   () => props.chat.foldId ?? props.chat.id,
   (key, previous) => {
@@ -136,14 +166,32 @@ const timeOf = (at: number) =>
       ? dayjs(at).format('HH:mm')
       : streamBDate(dayjs(at), 'D MMM')
 
+const visible = inject(OPEN_CHATS_VISIBLE, null)
+const activity = visible
+  ? useChatActivity(() => props.chat, visible, openChatsActivity())
+  : undefined
+const state = computed(() => {
+  const kind = activity?.value.kind
+  if (!kind) return props.chat.state
+  if (kind === 'approval' || kind === 'question') return 'waiting'
+  if (kind === 'error' || kind === 'offline' || kind === 'interrupted') return 'failed'
+  if (['working', 'thinking', 'writing', 'compacting', 'tool'].includes(kind)) return 'working'
+  return undefined
+})
 const stateWords = computed(() =>
-  props.chat.state ? (props.chat.stateNote ?? STATE_WORDS[props.chat.state]) : ''
+  state.value ? (props.chat.stateNote ?? STATE_WORDS[state.value]) : ''
+)
+const titleEnd = computed(() =>
+  activity ? /\.[a-z][a-z0-9]{0,6}$/i.exec(props.chat.title)?.[0] : undefined
 )
 const label = computed(() =>
   [
     props.chat.nested && KIND_WORDS[props.chat.nested],
     props.chat.title,
     !props.chat.open && t('chatTree.closed'),
+    activity?.value.unread && t('chatTree.activityUnread'),
+    activity && formatChatActivity(activity.value),
+    activity && streamBTime(activity.value.at).exact,
   ]
     .filter(Boolean)
     .join(', ')
@@ -240,6 +288,57 @@ function menu(event: MouseEvent) {
 </script>
 
 <style lang="scss">
+.abele-chat-tree_persistent {
+  container-type: inline-size;
+  .abele-tree-item__self {
+    margin-block-end: var(--size-2-1);
+    padding-inline: var(--size-4-2);
+  }
+
+  .abele-tree-item__text {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .abele-chat-tree__chat_unread > .tree-item-self .abele-tree-item__text {
+    font-weight: var(--font-bold);
+  }
+
+  .abele-tree-item__text:has(.abele-chat-tree__basename) {
+    display: flex;
+  }
+
+  .abele-chat-tree__basename {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .abele-chat-tree__codes {
+    color: var(--text-muted);
+  }
+
+  .abele-relative-time {
+    min-width: 4ch;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+
+  .tree-item-children .tree-item-children .tree-item-children .tree-item-children {
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+
+/* The glyph repeats the row's accessible kind. Preserve the title at small pane widths. */
+@container (max-width: 240px) {
+  .abele-chat-tree_persistent .abele-tree-item__glyph {
+    display: none;
+  }
+}
+
 .is-phone .abele-chat-tree .abele-tree-item__text {
   white-space: nowrap;
   overflow: hidden;

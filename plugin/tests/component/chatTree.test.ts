@@ -370,6 +370,36 @@ it('renders open chats above folders and reveals hidden folders with the archive
   expect(view.get('[data-path="Collection"]').classes()).toContain('abele-chat-tree__folder_hidden')
 })
 const views: ReturnType<typeof mount>[] = []
+it('keeps an open descendant reachable through a closed parent in the pane', async () => {
+  source.root.value = [
+    { kind: 'folder', name: 'Empty', path: 'Empty', children: [] },
+    {
+      kind: 'chat',
+      id: 'parent',
+      title: 'Closed parent',
+      open: false,
+      at: 1,
+      children: [
+        {
+          kind: 'chat',
+          id: 'middle',
+          title: 'Closed branch',
+          open: false,
+          at: 2,
+          children: [{ kind: 'chat', id: 'child', title: 'Open child', open: true, at: 3 }],
+        },
+      ],
+    },
+  ]
+  const view = show({ persistent: true })
+  expect(view.find('[data-path="Empty"]').exists()).toBe(false)
+  await view.get('input').setValue('Open child')
+  const child = view.get('[data-chat="child"] > .tree-item-self')
+  await child.trigger('keydown', { key: ' ' })
+  expect(source.open).toHaveBeenCalledWith('child')
+  expect(view.emitted('close')).toBeUndefined()
+})
+
 it('shows the node as the quiet switcher location', () => {
   const view = mount(ChatSwitcher, { props: { title: 'Sample chat', location: 'Sample node' } })
   views.push(view)
@@ -487,7 +517,7 @@ it('keeps the nested folder in the tooltip while giving the header to the chat n
   await view.setProps({ title: 'Parent' })
   expect(view.get('.abele-chat-switch__where').text()).toBe('Sample folder')
 })
-const show = (props: { keyScope?: Scope } = {}) => {
+const show = (props: { keyScope?: Scope; persistent?: boolean } = {}) => {
   const view = mount(ChatTreePanel, { attachTo: document.body, props })
   views.push(view)
   return view

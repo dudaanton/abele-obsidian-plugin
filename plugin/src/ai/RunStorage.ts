@@ -1,3 +1,4 @@
+import { shallowReactive } from 'vue'
 import { requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { Platform, TFile, TFolder } from 'obsidian'
@@ -75,6 +76,26 @@ export class RunStorage {
 
   static destroy(): void {
     RunStorage.instance = null
+  }
+
+  private readonly activity = shallowReactive(new Map<string, RunFile>())
+
+  currentActivity(runId: string): RunFile | undefined {
+    return this.activity.get(runId)
+  }
+
+  publishActivity(run: RunFile) {
+    this.activity.set(run.runId, {
+      ...run,
+      branches: run.branches.map((branch) => ({
+        ...branch,
+        messages: branch.messages.slice(-24),
+      })),
+    })
+    if (this.activity.size > 256) {
+      const oldest = this.activity.keys().next().value
+      if (oldest) this.activity.delete(oldest)
+    }
   }
 
   /** Runs at work in this window, and how each stands now. */

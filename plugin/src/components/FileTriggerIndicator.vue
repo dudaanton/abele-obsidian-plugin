@@ -160,6 +160,7 @@ import { Notice, Platform } from 'obsidian'
 import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import {
   backgroundCommandEntries,
+  isBackgroundTaskStopped as isStopped,
   restartListener,
   resumeVaultBackgroundWakes,
   vaultBackgroundCommands,
@@ -184,15 +185,6 @@ const tasks = computed(() =>
 const historyOpen = ref(false)
 const newest = (a: (typeof tasks.value)[number], b: (typeof tasks.value)[number]) =>
   (b.createdAt ?? 0) - (a.createdAt ?? 0)
-function isStopped(task: Task) {
-  return Boolean(
-    task.command?.stopRequested ||
-      task.wakePaused ||
-      ['paused', 'http_paused', 'listener_attention', 'listener_branch'].includes(
-        task.observedState ?? ''
-      )
-  )
-}
 const active = computed(() =>
   tasks.value.filter((task) => !task.terminal && !isStopped(task)).sort(newest)
 )

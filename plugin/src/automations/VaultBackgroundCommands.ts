@@ -28,6 +28,16 @@ export const backgroundCommandEntries = shallowRef<
   Awaited<ReturnType<BackgroundTasks['commands']>>
 >([])
 
+export function isBackgroundTaskStopped(task: (typeof backgroundCommandEntries.value)[number]) {
+  return Boolean(
+    task.command?.stopRequested ||
+      task.wakePaused ||
+      ['paused', 'http_paused', 'listener_attention', 'listener_branch'].includes(
+        task.observedState ?? ''
+      )
+  )
+}
+
 let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
 const httpDisplayAddresses = new Map<string, string>()

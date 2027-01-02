@@ -100,7 +100,7 @@
           <span
             v-if="!toolFilePath || !compactToolDetails || hostReview?.file"
             class="abele-chat-msg__tool-name"
-            >{{ commandRow ? t(hostRunLabel(message)) : readableToolName(message.toolName) }}</span
+            >{{ collapsedToolLabel(message) }}</span
           >
           <ChatToolFiles
             v-if="toolFilePath && !hostReview?.file"
@@ -511,7 +511,7 @@
 
 <script setup lang="ts">
 import NodeErrorText from '@/components/NodeErrorText.vue'
-import { foldedToolLine, readableToolName, toolPreviewText } from '@/ai/toolLine'
+import { foldedToolLine, collapsedToolLabel, toolPreviewText } from '@/ai/toolLine'
 import { t } from '@/i18n'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { flashMessagePassage, flashExactSelection, messageRenderedText } from '@/ai/messageComments'
@@ -523,7 +523,6 @@ import Button from './obsidian/Button.vue'
 import { hostApproval, hostFileLabel } from '@/ai/tools/node/hostApproval'
 import {
   hostRunControl,
-  hostRunLabel,
   hostRunOffline,
   isNodeCommandDisplay,
 } from '@/ai/tools/node/hostRunControls'

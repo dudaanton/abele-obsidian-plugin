@@ -220,7 +220,10 @@ export class DelegateRun {
     if (this.persisting !== null && !finish) return
     while (this.persisting !== null) await this.persisting
     this.written = true
-    const operation = RunStorage.getInstance().save(this.snapshot())
+    const storage = RunStorage.getInstance()
+    const snapshot = this.snapshot()
+    storage.publishActivity(snapshot)
+    const operation = storage.save(snapshot)
     this.persisting = operation.then(
       (): void => {},
       (): void => {}

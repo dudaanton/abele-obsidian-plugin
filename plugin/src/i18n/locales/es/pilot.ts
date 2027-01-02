@@ -524,6 +524,7 @@ export const es = {
   'commands.preview-presentation': 'Previsualizar presentación junto al editor',
   'commands.play-presentation': 'Reproducir presentación',
   'commands.present-presentation': 'Presentar con vista del orador',
+  'commands.show-open-chats': 'Mostrar chats abiertos',
   'commands.agents': 'Agentes',
   'ribbon.agents': 'Agentes',
   'commands.comment-here': 'Comentar aquí',

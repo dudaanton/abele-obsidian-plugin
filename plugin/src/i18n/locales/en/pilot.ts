@@ -495,6 +495,7 @@ export const en = {
   'commands.preview-presentation': 'Preview presentation beside editor',
   'commands.play-presentation': 'Play presentation',
   'commands.present-presentation': 'Present with speaker view',
+  'commands.show-open-chats': 'Show open chats',
   'commands.agents': 'Agents',
   'ribbon.agents': 'Agents',
   'commands.comment-here': 'Comment here',

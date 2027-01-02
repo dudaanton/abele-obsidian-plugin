@@ -1,15 +1,23 @@
 import { t } from '@/i18n'
-import { reactive, ref, watch, effectScope } from 'vue'
+import { reactive, ref, watch, effectScope, type InjectionKey } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ChatTreeEntry, ChatTreeKind, ChatTreeSource, ChatTreeState } from '@/chats/chatTree'
 
-const folds = new WeakMap<object, Set<string>>()
+const folds = new WeakMap<object, Map<string, Set<string>>>()
+export const CHAT_TREE_FOLDS: InjectionKey<Set<string>> = Symbol('chat-tree-folds')
+export const CHAT_TREE_PERSISTENT: InjectionKey<boolean> = Symbol('persistent-chat-tree')
 const FOLDS_KEY = 'abele-chat-tree-folds'
-export const foldsOf = (): Set<string> => {
+export const foldsOf = (persistent = false): Set<string> => {
   const app = GlobalStore.getInstance().app
-  let folded = folds.get(app)
+  const key = persistent ? 'abele-open-chats-folds' : FOLDS_KEY
+  let byKey = folds.get(app)
+  if (!byKey) {
+    byKey = new Map()
+    folds.set(app, byKey)
+  }
+  let folded = byKey.get(key)
   if (!folded) {
-    const stored: unknown = app.loadLocalStorage(FOLDS_KEY)
+    const stored: unknown = app.loadLocalStorage(key)
     folded = reactive(
       new Set<string>(
         Array.isArray(stored) ? stored.filter((key): key is string => typeof key === 'string') : []
@@ -20,22 +28,31 @@ export const foldsOf = (): Set<string> => {
     effectScope(true).run(() =>
       watch(
         () => [...state],
-        (value) => app.saveLocalStorage(FOLDS_KEY, value),
+        (value) => app.saveLocalStorage(key, value),
         { flush: 'sync' }
       )
     )
-    folds.set(app, folded)
+    byKey.set(key, folded)
   }
   return folded
 }
 
-const revealed = new WeakMap<ChatTreeSource, string | number>()
+const revealed = new WeakMap<Set<string>, WeakMap<ChatTreeSource, string | number>>()
 /** Consume a selection only once, allowing the tree to arrive after the selected chat. */
-export function revealSelection(source: ChatTreeSource, folded: Set<string>): boolean {
+export function revealSelection(
+  source: ChatTreeSource,
+  folded: Set<string>,
+  entries = source.root.value
+): boolean {
   const token = source.selectionVersion?.value ?? source.activeId.value ?? ''
-  if (token === 0 || revealed.get(source) === token || !source.activeId.value) return false
-  if (!revealCurrentChat(source.root.value, source.activeId.value, folded)) return false
-  revealed.set(source, token)
+  let selections = revealed.get(folded)
+  if (!selections) {
+    selections = new WeakMap()
+    revealed.set(folded, selections)
+  }
+  if (token === 0 || selections.get(source) === token || !source.activeId.value) return false
+  if (!revealCurrentChat(entries, source.activeId.value, folded)) return false
+  selections.set(source, token)
   return true
 }
 

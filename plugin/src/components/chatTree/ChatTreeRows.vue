@@ -159,7 +159,7 @@
 <script setup lang="ts">
 import { isHtmlElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, inject } from 'vue'
 import { Menu, Platform, setIcon } from 'obsidian'
 import Icon from '../obsidian/Icon.vue'
 import TreeItem from '../obsidian/TreeItem.vue'
@@ -170,7 +170,14 @@ import {
   type ChatTreeEntry,
   type ChatTreeFolder,
 } from '@/chats/chatTree'
-import { dragged, draggedFolder, canDrop, dropInto, matches } from './chatTreeView'
+import {
+  dragged,
+  draggedFolder,
+  canDrop,
+  dropInto,
+  matches,
+  CHAT_TREE_PERSISTENT,
+} from './chatTreeView'
 import { confirmDialog } from '../obsidian/dialogs'
 
 const phone = Platform.isPhone
@@ -200,6 +207,7 @@ const chevron = (el: unknown) => {
 }
 const treeSource = useChatTreeSource()
 const source = computed(() => treeSource.value!)
+const persistent = inject(CHAT_TREE_PERSISTENT, false)
 const searching = computed(() => !!props.query.trim())
 
 const folders = computed(() =>
@@ -213,11 +221,13 @@ const shows = (c: { title: string; open: boolean }) =>
 const chats = computed(() => props.entries.filter((e) => e.kind === 'chat'))
 const hit = (c: (typeof chats.value)[number]) =>
   !searching.value || [c, ...chatsOf(c.children ?? [])].some((x) => shows(x))
+const openBranch = (chat: (typeof chats.value)[number]) =>
+  chat.open || (persistent && chatsOf(chat.children ?? []).some((child) => child.open))
 const openChats = computed(() =>
-  chats.value.filter((c) => c.open && hit(c)).sort((a, b) => b.at - a.at)
+  chats.value.filter((c) => openBranch(c) && hit(c)).sort((a, b) => b.at - a.at)
 )
 const closedChats = computed(() => {
-  const closed = chats.value.filter((chat) => !chat.open)
+  const closed = chats.value.filter((chat) => !openBranch(chat))
   return closed.filter((chat) => !searching.value || (props.withClosed && hit(chat)))
 })
 

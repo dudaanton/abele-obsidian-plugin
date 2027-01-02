@@ -70,6 +70,10 @@ one gives only what was said in it, the same as an attached chat.
 
 ## Chats
 
+On desktop, **Show open chats** opens a movable pane with the open chat hierarchy, activity and
+unread results. Selecting a conversation reveals the chat view. The archive button includes closed
+chats and hidden folders. The pane closes independently of the conversations it shows.
+
 Ordinary local chats can receive a context notice at the agent's configured threshold and
 again after another 50,000 tokens of growth. Update your working notes if you use them,
 then call `compact_context` with what to preserve. Continue the current task after the

@@ -16,7 +16,8 @@ import { installCodeFallback } from '@/views/codeFallback'
 import { ScriptViewService } from '@/scripting/view/ScriptViewService'
 import { openChat, openSelectionLink } from '@/ai/openChat'
 import { keepChatFilesOutOfLeaves, routeChatAnchorLinks } from '@/ai/chatFileLeaves'
-import type { Plugin } from 'obsidian'
+import { Platform, type Plugin } from 'obsidian'
+import { OPEN_CHATS_VIEW_TYPE, OpenChatsView } from '@/views/OpenChatsView'
 import { registerDebugger, DEBUG_VIEW_TYPE } from '@/debugger/register'
 import { registerRequests } from '@/requests/views'
 import { REQUEST_TAB_VIEW } from '@/requests/actions'
@@ -117,4 +118,6 @@ export function registerViews(plugin: Plugin) {
 
   // AI sidebar is always registered so the view can be restored, but commands/ribbon are conditional
   plugin.registerView(AI_SIDEBAR_VIEW_TYPE, (leaf) => new AiSidebarView(leaf, plugin.app))
+  if (!Platform.isMobile)
+    plugin.registerView(OPEN_CHATS_VIEW_TYPE, (leaf) => new OpenChatsView(leaf))
 }

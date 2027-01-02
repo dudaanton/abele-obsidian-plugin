@@ -1,3 +1,4 @@
+import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
 import { testComponent } from './componentAccess'
 import { measureSynchronousCpuWork } from './synchronousCpuWork'
 /**
@@ -266,6 +267,7 @@ export interface NoteRenderSample {
 }
 
 interface AbeleTestApi {
+  fileTriggerEntries: typeof fileTriggerEntries
   removeMediaScanFixtureNote(): Promise<void>
   component: typeof testComponent
   setTestLocale: typeof setTestLocale
@@ -980,6 +982,7 @@ function chatHistoryPaths(): string[] {
 export function exposeTestApi(plugin: Plugin): void {
   plugin.register(closeDesignCatalogue)
   window.__abeleTest = {
+    fileTriggerEntries,
     async removeMediaScanFixtureNote() {
       const disk = vaultDisk(plugin.app.vault)
       const root = 'sample-media-bulk-safety'

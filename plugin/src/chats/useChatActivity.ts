@@ -1,0 +1,233 @@
+import { computed, shallowRef, watch, type Ref } from 'vue'
+import { ChatService } from '@/ai/ChatService'
+import { CommentService } from '@/ai/CommentService'
+import { RunStorage } from '@/ai/RunStorage'
+import { collapsedToolLabel, readableToolName } from '@/ai/toolLine'
+import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
+import {
+  backgroundCommandEntries,
+  isBackgroundTaskStopped,
+} from '@/automations/VaultBackgroundCommands'
+import type { ChatMessage } from '@/ai/types'
+import type { ChatTreeChat } from './chatTree'
+import { assistantCompletion, chatActivity, type ChatActivity } from './ChatActivity'
+import type { ChatActivityIndex } from './ChatActivityIndex'
+
+const excerptOf = (text?: string) => text?.slice(0, 400).replace(/\s+/g, ' ').trim().slice(0, 140)
+
+function tailOf(messages: readonly ChatMessage[]) {
+  return messages.slice(-24).reverse()
+}
+
+function readable(tail: ChatMessage[]) {
+  return tail.find(
+    (message) =>
+      (message.role === 'assistant' || message.role === 'user') &&
+      !!excerptOf(message.content) &&
+      !message.error
+  )
+}
+
+export function useChatActivity(
+  chat: () => ChatTreeChat,
+  visible: Ref<boolean>,
+  index: ChatActivityIndex
+) {
+  const service = ChatService.getInstance()
+  const id = computed(() => chat().id)
+  const slot = shallowRef<Ref<ChatActivity>>()
+  watch(
+    id,
+    (key, _, cleanup) => {
+      slot.value = index.retain(key)
+      cleanup(() => index.release(key))
+    },
+    { immediate: true }
+  )
+
+  const session = computed(() => {
+    void service.tabOrder.value
+    return (
+      service.getSession(id.value) ??
+      (chat().nested === 'discussion'
+        ? CommentService.getInstance().getSessionByFile(id.value)
+        : null)
+    )
+  })
+  const node = computed(() => {
+    void service.tabOrder.value
+    return service.getNodeSession(id.value)
+  })
+  const run = computed(
+    () =>
+      id.value.startsWith('run:') &&
+      (RunStorage.getInstance().currentActivity(id.value.slice(4)) ?? service.getRun(id.value))
+  )
+  const path = computed(
+    () => session.value?.currentChatFile.value?.path ?? chat().foldId ?? id.value
+  )
+  const listening = computed(
+    () =>
+      fileTriggerEntries.value.some((entry) => entry.chat === path.value && !entry.paused) ||
+      backgroundCommandEntries.value.some(
+        (task) =>
+          task.command?.path === path.value &&
+          !!task.listener &&
+          !task.hidden &&
+          !task.terminal &&
+          !isBackgroundTaskStopped(task)
+      )
+  )
+
+  const phase = shallowRef<'thinking' | 'writing'>()
+  const progress = shallowRef<number>()
+  const localThinking = () => (visible.value ? session.value?.streamingThinking.value : undefined)
+  const localWriting = () => (visible.value ? session.value?.streamingContent.value : undefined)
+  watch([localThinking, localWriting], ([thinking, writing], [oldThinking, oldWriting]) => {
+    if (!session.value?.isStreaming.value) return
+    const next =
+      writing && writing !== oldWriting
+        ? 'writing'
+        : thinking && thinking !== oldThinking
+          ? 'thinking'
+          : undefined
+    if (!next) return
+    const now = Date.now()
+    if (phase.value !== next || !progress.value || now - progress.value >= 250) {
+      phase.value = next
+      progress.value = now
+    }
+  })
+  watch(
+    () => session.value?.isStreaming.value,
+    (streaming) => {
+      if (!streaming) phase.value = undefined
+    }
+  )
+
+  watch(
+    () => {
+      if (!visible.value) return
+      const row = chat()
+      const local = session.value
+      const remote = node.value
+      const helper = run.value || undefined
+      const runStatus = helper?.status ?? row.runStatus
+      const branch = helper?.branches.reduce(
+        (latest, candidate) =>
+          (candidate.messages.at(-1)?.timestamp ?? 0) >= (latest?.messages.at(-1)?.timestamp ?? 0)
+            ? candidate
+            : latest,
+        helper.branches[0]
+      )
+      const tail = tailOf(local?.messages.value ?? remote?.messages.value ?? branch?.messages ?? [])
+      const latest = readable(tail)
+      const working = !!(
+        local?.isStreaming.value ||
+        remote?.isStreaming.value ||
+        runStatus === 'running' ||
+        (!helper && row.state === 'working')
+      )
+      const attention = local?.attention.value
+      const prompts = remote?.projection.value.prompts
+      const recentError = attention?.errors?.findLast(
+        (error) =>
+          !error.seen &&
+          error.at >= (latest?.timestamp ?? 0) &&
+          error.at >= (attention.run?.at ?? 0)
+      )
+      const questions = local?.pendingQuestions.value
+      const question = questions?.questions[questions.currentIndex]?.question
+      const approval = local?.pendingToolCalls.value.at(-1)
+      const executing = local?.isExecutingTool.value
+      const activeTools = tail.filter((message) => {
+        if (message.role !== 'tool-call') return false
+        if (local)
+          return !!message.toolCallId && attention?.tools?.[message.toolCallId] === 'executing'
+        return (
+          working &&
+          message.toolStatus === 'approved' &&
+          !message.toolResult &&
+          !message.toolExecution
+        )
+      })
+      const tool =
+        activeTools[0] ??
+        (executing
+          ? tail.find(
+              (message) =>
+                message.role === 'tool-call' && !message.toolResult && !message.toolExecution
+            )
+          : undefined)
+      const toolFile = tool?.toolPaths?.[0]?.split(/[/\\]/).at(-1)
+      const completionId =
+        runStatus === 'done' ? id.value.slice(4) : !working ? assistantCompletion(tail) : undefined
+      const at = Math.max(
+        row.at || 0,
+        tail[0]?.timestamp ?? 0,
+        working ? (progress.value ?? 0) : 0,
+        attention?.run?.at ?? 0,
+        attention?.question?.at ?? 0
+      )
+      return {
+        at: at || undefined,
+        approval: !!(
+          approval ||
+          local?.listenerReview.value ||
+          prompts?.some((prompt) => prompt.state === 'pending' && prompt.kind !== 'questionnaire')
+        ),
+        question: !!(
+          questions ||
+          prompts?.some(
+            (prompt) => prompt.state === 'pending' && prompt.kind === 'questionnaire'
+          ) ||
+          remote?.connection.obsidian?.questionnaires.value.some(
+            (prompt) => prompt.state === 'pending'
+          )
+        ),
+        offline: !!remote && remote.connection.state.value !== 'connected',
+        error: !!(
+          local?.error.value ||
+          (!working && recentError) ||
+          remote?.error.value ||
+          remote?.rejected.value.length ||
+          runStatus === 'error' ||
+          row.state === 'failed'
+        ),
+        interrupted: runStatus === 'aborted' || attention?.run?.status === 'interrupted',
+        compacting: local?.isCompacting.value || remote?.projection.value.live.compacting,
+        tool: !!(executing || tool),
+        parallelTools: Math.max(0, activeTools.length - 1),
+        thinking: working && phase.value === 'thinking',
+        writing: working && phase.value === 'writing',
+        working,
+        queued:
+          local?.queuedMessages.value.length ??
+          (remote && (remote.queued.value.length || remote.projection.value.queuedInputs.length)
+            ? Object.keys(remote.presentation.value.states).length
+            : 0),
+        listening: listening.value,
+        completionId,
+        excerpt: working ? undefined : excerptOf(latest?.content ?? branch?.result ?? helper?.task),
+        subject: excerptOf(
+          question ??
+            local?.listenerReview.value?.path ??
+            (approval || tool
+              ? [
+                  approval ? readableToolName(approval.name) : tool && collapsedToolLabel(tool),
+                  !approval && toolFile,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : undefined)
+        ),
+      }
+    },
+    (snapshot) => {
+      if (snapshot) index.publish(id.value, snapshot)
+    },
+    { immediate: true }
+  )
+
+  return computed(() => slot.value?.value ?? chatActivity({}))
+}

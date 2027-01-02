@@ -70,6 +70,8 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
   the link button in its header attaches it to the note in front or to one picked, and detaches it; under the note, the unlink
   button on a chat's card detaches it. Scripts take chats the same way, and list them under their
   code. An agent cannot attach chats itself
+- Show open chats — reveals the desktop **Open chats** pane. It starts on the left and can
+  be moved through the workspace. Choosing a row switches the conversation in the chat view.
 - Search all chats — opens the chat history. Search matches titles and the descriptions shown
   under them by default. Turn on **Content** beside the field to also search sent user and
   assistant messages, with snippets that open at the matching message. The switch is off on a

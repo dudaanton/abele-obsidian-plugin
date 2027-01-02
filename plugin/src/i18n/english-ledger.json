@@ -1759,6 +1759,9 @@
       "de"
     ]
   },
+  "commands.show-open-chats": {
+    "englishHash": "01b5a1254535d02b9a957941685da0fcb6fe27680cf49894d09d5e5947c4c26c"
+  },
   "commands.agents": {
     "englishHash": "5039f304ace48feb112963e90aede2a222328b18be542982b2556800bad740bf",
     "context": "Command palette name or ribbon tooltip; command IDs remain unchanged",

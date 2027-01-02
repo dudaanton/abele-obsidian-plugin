@@ -2,14 +2,19 @@
   <!-- Every chat as a tree: Obsidian's search on top with its glyphs beside it, as its search
        pane has them — closed chats too, a new folder — then chats, folders and what was opened
        from them. Pressing a chat opens it and closes the tree. -->
-  <div class="abele-chat-tree" @keydown.esc.stop="emit('close')" @keydown="navigate">
+  <div
+    class="abele-chat-tree"
+    :class="{ 'abele-chat-tree_persistent': persistent }"
+    @keydown.esc.stop="escape"
+    @keydown="navigate"
+  >
     <div class="abele-chat-tree__head search-row">
       <Search
         v-model="query"
         class="abele-chat-tree__field"
         :label="t('chatTree.find')"
         :placeholder="t('chatTree.findHint')"
-        :autofocus="!phone"
+        :autofocus="!phone && !persistent"
       />
       <Icon
         icon="archive"
@@ -19,6 +24,11 @@
       />
       <Icon icon="folder-plus" :label="t('chatTree.newFolder')" @click="newFolder('')" />
     </div>
+    <EmptyState v-if="refreshFailed" variant="error" :text="t('chatTree.paneLoadFailed')">
+      <template #action>
+        <Button :text="t('chat.retry')" @click="refresh" />
+      </template>
+    </EmptyState>
     <div
       ref="list"
       class="abele-chat-tree__list"
@@ -32,7 +42,7 @@
       @drop.prevent="dropAtTop"
     >
       <ChatTreeRows
-        :entries="source.root.value"
+        :entries="entries"
         folder=""
         :query="query"
         :with-closed="withClosed"
@@ -43,8 +53,16 @@
         @commit-folder="commitFolder"
         @cancel-folder="draft = null"
         @flip="flip"
-        @chose="emit('close')"
+        @chose="persistent ? emit('chose') : emit('close')"
       />
+      <EmptyState
+        v-if="persistent && !query.trim() && !entries.length && !draft && !refreshFailed"
+        :text="t('chatTree.paneEmpty')"
+      >
+        <template #action>
+          <Button :text="t('chatTree.newChat')" @click="newChat" />
+        </template>
+      </EmptyState>
       <EmptyState v-if="nothing" variant="no-matches" :text="t('chatTree.noMatches')">
         <template v-if="!withClosed" #action>
           <Button :text="t('chatTree.searchClosed')" @click="withClosed = true" />
@@ -57,7 +75,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { followViewWindow } from '@/helpers/viewDocument'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, provide, ref, watch } from 'vue'
 import { Platform, Scope } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import Icon from '../obsidian/Icon.vue'
@@ -75,18 +93,44 @@ import {
   matches,
   revealCurrentChat,
   revealSelection,
+  CHAT_TREE_FOLDS,
+  CHAT_TREE_PERSISTENT,
 } from './chatTreeView'
 
-const emit = defineEmits<{ close: [] }>()
-const props = defineProps<{ keyScope?: Scope }>()
+const emit = defineEmits<{ close: []; chose: [] }>()
+const props = defineProps<{ keyScope?: Scope; persistent?: boolean }>()
 // On a phone the keyboard would cover half the chats before anyone asked to search.
 const phone = Platform.isPhone
 
 const treeSource = useChatTreeSource()
 const source = computed(() => treeSource.value!)
 const query = ref('')
+const draft = ref<{ parent: string; name: string } | null>(null)
 const withClosed = ref(false)
-const folded = foldsOf()
+const folded = foldsOf(props.persistent)
+provide(CHAT_TREE_FOLDS, folded)
+provide(CHAT_TREE_PERSISTENT, !!props.persistent)
+const refreshFailed = ref(false)
+const refresh = async () => {
+  try {
+    await source.value.refresh?.(withClosed.value)
+    refreshFailed.value = false
+  } catch (error) {
+    console.debug('[Abele] Could not refresh open chats', error)
+    refreshFailed.value = true
+  }
+}
+watch(withClosed, (archive) => {
+  if (props.persistent && archive) void refresh()
+})
+const escape = () => {
+  if (props.persistent && query.value) query.value = ''
+  else emit('close')
+}
+const newChat = () => {
+  source.value.newChat('')
+  emit('chose')
+}
 const flip = (path: string) => (folded.has(path) ? folded.delete(path) : folded.add(path))
 watch(
   () => source.value.renaming?.value,
@@ -117,15 +161,44 @@ const visibleEntries = (entries: ChatTreeEntry[]): ChatTreeEntry[] =>
       : [entry]
   )
 
+const openEntries = (items: ChatTreeEntry[]): ChatTreeEntry[] =>
+  items.flatMap((entry): ChatTreeEntry[] => {
+    if (entry.kind === 'folder') {
+      if (entry.hidden) return []
+      const children = openEntries(entry.children)
+      const editing = source.value.renaming?.value?.id === entry.path
+      const creating =
+        draft.value?.parent === entry.path || draft.value?.parent.startsWith(entry.path + '/')
+      return children.length || editing || creating || dragged.value || draggedFolder.value
+        ? [{ ...entry, children }]
+        : []
+    }
+    const children = openEntries(entry.children ?? []).filter((child) => child.kind === 'chat')
+    return entry.open || children.length ? [{ ...entry, children }] : []
+  })
+const entries = computed(() => {
+  const root = source.value.root.value
+  return props.persistent && !withClosed.value ? openEntries(root) : root
+})
+
 const nothing = computed(
   () =>
     !!query.value.trim() &&
-    !chatsOf(visibleEntries(source.value.root.value)).some(
+    !chatsOf(visibleEntries(entries.value)).some(
       (c) => (c.open || withClosed.value) && matches(c.title, query.value)
     )
 )
 
 const list = ref<HTMLElement>()
+watch(entries, async () => {
+  if (!props.persistent) return
+  const root = list.value
+  const focused = root?.ownerDocument.activeElement as HTMLElement | null | undefined
+  if (!root || !focused || !root.contains(focused)) return
+  await nextTick()
+  if (root.contains(focused) && root.ownerDocument.activeElement === root.ownerDocument.body)
+    focused.focus({ preventScroll: true })
+})
 const renameKey = (event: KeyboardEvent) => {
   if (event.key !== 'F2' || event.isComposing) return
   const target = event.target as HTMLElement
@@ -210,15 +283,10 @@ watch(
   { flush: 'sync' }
 )
 watch(
-  () =>
-    [
-      source.value.root.value,
-      source.value.activeId.value,
-      source.value.selectionVersion?.value,
-    ] as const,
+  () => [entries.value, source.value.activeId.value, source.value.selectionVersion?.value] as const,
   async ([, id]) => {
     if (!id) return
-    if (!revealSelection(source.value, folded)) return
+    if (!revealSelection(source.value, folded, entries.value)) return
     await nextTick()
     const row = [...(list.value?.querySelectorAll<HTMLElement>('[data-chat]') ?? [])].find(
       (element) => element.dataset.chat === id
@@ -237,6 +305,27 @@ const navigate = (e: KeyboardEvent) => {
     !['ArrowDown', 'ArrowUp'].includes(e.key)
   )
     return
+  const target = e.target as HTMLElement
+  if (props.persistent && target.matches('.tree-item-self')) {
+    if (e.key === ' ') {
+      e.preventDefault()
+      target.click()
+      return
+    }
+    if (e.key === 'F10' && e.shiftKey) {
+      e.preventDefault()
+      const rect = target.getBoundingClientRect()
+      const Mouse = target.ownerDocument.defaultView?.MouseEvent ?? MouseEvent
+      target.dispatchEvent(
+        new Mouse('contextmenu', {
+          bubbles: true,
+          clientX: rect.left,
+          clientY: rect.bottom,
+        })
+      )
+      return
+    }
+  }
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     const row = (e.target as HTMLElement).closest<HTMLElement>('.tree-item-self')
     if (!row) return
@@ -271,7 +360,6 @@ const navigate = (e: KeyboardEvent) => {
   rows[next]?.focus()
 }
 
-const draft = ref<{ parent: string; name: string } | null>(null)
 const commitFolder = () => {
   const name = draft.value?.name.trim()
   if (name && draft.value) source.value.newFolder(draft.value.parent, name)

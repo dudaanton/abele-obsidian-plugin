@@ -114,6 +114,11 @@ content from previous messages is automatically stripped when sending to a non-r
 
 ## Chat
 
+Use **Show open chats** in the desktop command palette or the chat’s **More actions** menu. The
+pane starts on the left and can be dragged elsewhere in the workspace. It shows the open chat
+hierarchy, current activity, and elapsed time. Unread results have bold titles. Choose a row to
+switch the conversation in the chat view. Use the archive button to include closed chats.
+
 When you scroll more than a screen away from the latest message, use the down arrow above the
 composer to jump back and follow the reply again. This also works in node chats.
 

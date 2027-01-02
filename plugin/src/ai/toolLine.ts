@@ -1,6 +1,7 @@
 import { PRIVATE_FIELD, webAddress } from './toolWebPage'
 import type { ChatMessage } from './types'
 import { t } from '@/i18n'
+import { hostRunLabel, isNodeCommandDisplay } from './tools/node/hostRunControls'
 import { extractResultPath, toolFilePaths, toolPathArgument } from './toolFiles'
 import { saidWords } from '@/i18n/saidWords'
 import { diffLineCounts } from '@/components/diffModel'
@@ -20,6 +21,12 @@ export { extractResultPath } from './toolFiles'
 export const TOOL_RESULT_MAX_LENGTH = 1000
 export const terminalText = (text: string): string =>
   text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g'), '')
+
+export function collapsedToolLabel(message: ChatMessage): string {
+  return isNodeCommandDisplay(message)
+    ? t(hostRunLabel(message))
+    : readableToolName(message.toolName)
+}
 
 /** MCP identifiers stay in details; the action line uses the server and action as words. */
 export function readableToolName(name?: string): string {

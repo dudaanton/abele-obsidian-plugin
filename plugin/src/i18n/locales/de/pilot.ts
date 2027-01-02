@@ -511,6 +511,7 @@ export const de = {
   'commands.preview-presentation': 'Präsentationsvorschau neben dem Editor',
   'commands.play-presentation': 'Präsentation abspielen',
   'commands.present-presentation': 'Präsentation mit Referentenansicht zeigen',
+  'commands.show-open-chats': 'Offene Chats anzeigen',
   'commands.agents': 'Agenten',
   'ribbon.agents': 'Agenten',
   'commands.comment-here': 'Hier kommentieren',

@@ -20,7 +20,7 @@
       />
     </div>
 
-    <div class="abele-run-view__body">
+    <div ref="body" class="abele-run-view__body">
       <AiRunBranch
         v-for="(branch, idx) in shown.branches"
         :key="idx"
@@ -47,7 +47,8 @@ import { ChatService } from '@/ai/ChatService'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { isRunTranscript, RunStorage, type RunFile } from '@/ai/RunStorage'
 import { useLiveRun } from '@/composables/useLiveRun'
-import { shallowRef, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
+import { useSeenChatResult } from './chatTree/useSeenChatResult'
 
 /**
  * A delegated run, shown as a conversation you can read but not join.
@@ -59,6 +60,12 @@ const props = defineProps<{ run: RunFile }>()
 
 /** The run as last read: one opened while it works goes on filling in until it ends. */
 const shown = shallowRef(props.run)
+const body = ref<HTMLElement>()
+useSeenChatResult(body, () =>
+  shown.value.status === 'done'
+    ? { chat: `run:${shown.value.runId}`, completion: shown.value.runId }
+    : undefined
+)
 watch(
   () => props.run,
   (run) => (shown.value = run)

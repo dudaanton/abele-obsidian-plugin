@@ -6,6 +6,8 @@ import { copyFullChatLog } from '@/ai/chatOwnerExport'
 import type { ChatService } from '@/ai/ChatService'
 import type { ChatSession } from '@/ai/ChatSession'
 import { t } from '@/i18n'
+import { GlobalStore } from '@/stores/GlobalStore'
+import { showOpenChats } from '@/views/OpenChatsView'
 
 interface ChatHeaderActionsOptions {
   session: Ref<ChatSession | null>
@@ -64,6 +66,9 @@ export function useChatHeaderActions(options: ChatHeaderActionsOptions) {
     { flush: 'post' }
   )
   const headerOverflowActions = computed(() => [
+    ...(!Platform.isMobile
+      ? [{ id: 'open-chats', label: t('commands.show-open-chats'), icon: 'list-tree' }]
+      : []),
     { id: 'rename', label: t('chatTree.rename'), icon: 'pencil' },
     { id: 'history', label: t('streamB.openAChatYouHaveHad.31b24c'), icon: 'history' },
     ...(compactHeader.value
@@ -163,6 +168,9 @@ export function useChatHeaderActions(options: ChatHeaderActionsOptions) {
   })
   const onHeaderOverflowAction = (id: string) => {
     switch (id) {
+      case 'open-chats':
+        void showOpenChats(GlobalStore.getInstance().app)
+        break
       case 'rename':
         if (chatService.activeTabId.value) {
           chatService.tree.rename(chatService.activeTabId.value)

@@ -603,6 +603,8 @@ import { useFindKey } from '@/composables/useFindKey'
 import { chatTabScope, onStopKey } from '@/ai/chatTabKeys'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import type { FindPart } from '@/ai/chatFind'
+import { useSeenChatResult } from './chatTree/useSeenChatResult'
+import { assistantCompletion } from '@/chats/ChatActivity'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useChatHeaderActions } from '@/composables/useChatHeaderActions'
 import { useChatNavigation } from '@/composables/useChatNavigation'
@@ -1371,6 +1373,17 @@ const {
   returnTo,
   places,
 } = scroll
+
+const visibleCompletion = computed(() =>
+  composing.value || hasNewer.value || isStreaming.value || isExecutingTool.value
+    ? undefined
+    : assistantCompletion(messages.value.slice(-24).reverse())
+)
+useSeenChatResult(messagesContainer, () => {
+  const chat = session.value?.id
+  const completion = visibleCompletion.value
+  return chat && completion ? { chat, completion } : undefined
+})
 
 // Something the agent cannot go on without is shown in the conversation; it is not left
 // waiting under the composer. What was written stays in the field.

@@ -4,6 +4,7 @@ import {
   type Editor,
   MarkdownView,
   Notice,
+  Platform,
   TFile,
   TFolder,
   type TAbstractFile,
@@ -35,6 +36,7 @@ import { applyQuickButton } from '@/quickButton/mount'
 import { openQuickMenu } from '@/quickButton/open'
 import { HeaderCommands } from '@/headerButtons/viewActions'
 import { moveFooterFolds } from '@/composables/useFooterFold'
+import { showOpenChats } from '@/views/OpenChatsView'
 import { moveFooterView } from '@/composables/useFooterView'
 
 /** The renames chats have still to follow, kept on this device until they have. */
@@ -49,6 +51,14 @@ export function registerAiFeatures(
   plugin: AiFeatureHost,
   setHeaderCommands: (commands: HeaderCommands) => void
 ) {
+  if (!Platform.isMobile) {
+    plugin.addCommand({
+      id: 'show-open-chats',
+      name: t('commands.show-open-chats'),
+      icon: 'list-tree',
+      callback: () => void showOpenChats(plugin.app),
+    })
+  }
   const agents = AgentsService.getInstance()
   plugin.addCommand({
     id: 'agents',

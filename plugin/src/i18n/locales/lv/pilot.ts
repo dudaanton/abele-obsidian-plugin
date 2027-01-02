@@ -505,6 +505,7 @@ export const lv = {
   'commands.preview-presentation': 'Priekšskatīt prezentāciju blakus redaktoram',
   'commands.play-presentation': 'Sākt prezentāciju',
   'commands.present-presentation': 'Rādīt prezentāciju ar prezentētāja skatu',
+  'commands.show-open-chats': 'Rādīt atvērtās sarunas',
   'commands.agents': 'Aģenti',
   'ribbon.agents': 'Aģenti',
   'commands.comment-here': 'Komentēt šeit',

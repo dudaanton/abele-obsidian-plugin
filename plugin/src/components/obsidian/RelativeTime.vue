@@ -6,12 +6,18 @@
       :datetime="formatted.datetime"
       :aria-label="formatted.exact"
       :title="formatted.exact"
-      >{{ formatted.label }}</time
+      >{{ compactLabel ?? formatted.label }}</time
     >
-    <span v-else class="abele-relative-time__label">{{ formatted.label }}</span>
+    <span
+      v-else
+      class="abele-relative-time__label"
+      :aria-label="compact ? formatted.label : undefined"
+      :title="compact ? formatted.label : undefined"
+      >{{ compact ? '—' : formatted.label }}</span
+    >
     <!-- The exact moment folded under the same fold as every other detail in the kit. -->
     <Disclosure
-      v-if="formatted.datetime && formatted.label !== formatted.exact"
+      v-if="!compact && formatted.datetime && formatted.label !== formatted.exact"
       v-model="opened"
       class="abele-relative-time__detail"
       :label="t('kit.exactTime')"
@@ -31,6 +37,8 @@ const props = defineProps<{
   now?: Date
   mode?: 'relative' | 'absolute'
   diagnostic?: boolean
+  compact?: boolean
+  compactLabel?: string
   timeZone?: string
 }>()
 const formatted = computed(() => streamBTime(props.value, props))
