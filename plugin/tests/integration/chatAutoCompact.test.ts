@@ -427,6 +427,10 @@ describe('automatic compaction inside a tool loop', () => {
   it('compacts a requested batch and continues with paired results and its outcome', async () => {
     usage = 780
     requestCompaction = true
+    const saved: Message[][] = []
+    vi.mocked(session.save).mockImplementation(async () => {
+      saved.push(structuredClone(session.messagesForModel()))
+    })
     vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
     await session.sendMessage('Inspect the sample')
     expect(helpers).toHaveLength(1)
@@ -434,6 +438,16 @@ describe('automatic compaction inside a tool loop', () => {
     expect(requests).toHaveLength(2)
     expect(requests[1].filter((message) => message.role === 'toolResult')).toHaveLength(2)
     expect(requests[1].at(-1)).toMatchObject({
+      role: 'system',
+      compactionOutcome: { callId: 'call-one' },
+    })
+    const firstCompactedSave = saved.find((messages) =>
+      messages.some(
+        (message) =>
+          message.role === 'system' && message.content.startsWith(ChatSummarizer.COMPACT_MARKER)
+      )
+    )
+    expect(firstCompactedSave?.at(-1)).toMatchObject({
       role: 'system',
       compactionOutcome: { callId: 'call-one' },
     })

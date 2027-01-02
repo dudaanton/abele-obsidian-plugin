@@ -264,7 +264,8 @@ export class ChatSummarizer {
   async compactRequested(
     keep: string,
     signal?: AbortSignal,
-    before?: number
+    before?: number,
+    recordSuccess?: (after: number) => void
   ): Promise<CompactionOutcome> {
     const messages = this.host.messagesForModel()
     const newest = messages.findLastIndex(
@@ -279,7 +280,7 @@ export class ChatSummarizer {
           index !== owner && message.role === 'assistant' && !isReplyCorrection(message)
       )
     if (!older || this.host.pendingToolCalls.value.length) return { status: 'insufficient-history' }
-    return this.compactHistory(messages, retained, true, signal, keep, before)
+    return this.compactHistory(messages, retained, true, signal, keep, before, recordSuccess)
   }
 
   private async compactHistory(
@@ -288,7 +289,8 @@ export class ChatSummarizer {
     atIterationBoundary: boolean,
     turnSignal?: AbortSignal,
     keep?: string,
-    before?: number
+    before?: number,
+    recordSuccess?: (after: number) => void
   ): Promise<CompactionOutcome> {
     if (!this.host.hasInternalMessages()) return { status: 'insufficient-history' }
     if ((this.host.isStreaming.value && !atIterationBoundary) || this.host.isCompacting.value) {
@@ -395,6 +397,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           estimateTokens(JSON.stringify(this.host.toolDefs()))
         if (signal.aborted || generation !== this.host.generation) return { status: 'cancelled' }
         this.host.applyCompactSummary(summary, retained, { before, after })
+        recordSuccess?.(after)
       }
       await this.host.save()
       console.debug('[Abele compact] complete', { retained: retained.length })

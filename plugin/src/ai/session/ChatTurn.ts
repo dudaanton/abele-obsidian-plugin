@@ -728,35 +728,37 @@ export class ChatTurn {
               tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
             const outcome = throttled
               ? { status: 'insufficient-history' }
-              : await this.host.summarizer.compactRequested(request.keep, controller.signal, tokens)
+              : await this.host.summarizer.compactRequested(
+                  request.keep,
+                  controller.signal,
+                  tokens,
+                  (after) =>
+                    appendSystem({
+                      role: 'system',
+                      compactionOutcome: { callId: request.id, tokens: after },
+                      content: `Context compacted from approximately ${tokens} to ${after} tokens. Continue your task.`,
+                      timestamp: Date.now(),
+                      chatMessageId: this.transcript.messages.value.at(-1)?.id,
+                    })
+                )
             if (
               controller.signal.aborted ||
               this.host.destroyed ||
               generation !== this.host.generation
             )
               return context
-            const after =
-              outcome.status === 'success'
-                ? (await this.host.summarizer.measureContext(options)).tokens
-                : tokens
-            if (
-              controller.signal.aborted ||
-              this.host.destroyed ||
-              generation !== this.host.generation
-            )
-              return context
+            if (outcome.status === 'success' || outcome.status === 'cancelled')
+              return this.transcript.getMessagesForModel()
             appendSystem({
               role: 'system',
               compactionOutcome: {
                 callId: request.id,
-                tokens: throttled ? (previousOutcome.compactionOutcome?.tokens ?? after) : after,
+                tokens: throttled ? (previousOutcome.compactionOutcome?.tokens ?? tokens) : tokens,
               },
               content:
-                outcome.status === 'success'
-                  ? `Context compacted from approximately ${tokens} to ${after} tokens. Continue your task.`
-                  : outcome.status === 'insufficient-history'
-                    ? 'There is no older completed work to compact. Continue working.'
-                    : 'Compaction failed. Your previous context is unchanged. Continue working.',
+                outcome.status === 'insufficient-history'
+                  ? 'There is no older completed work to compact. Continue working.'
+                  : 'Compaction failed. Your previous context is unchanged. Continue working.',
               timestamp: Date.now(),
               chatMessageId: this.transcript.messages.value.at(-1)?.id,
             })
