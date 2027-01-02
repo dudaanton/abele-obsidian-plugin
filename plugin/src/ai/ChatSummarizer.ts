@@ -3,7 +3,7 @@ import { uiMessage, type UiMessage } from '@/i18n/streamBErrors'
 import type { TFile } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { OpenAIClient } from './client/OpenAIClient'
-import type { Message, ModelConfig, TextContent, ToolCallContent, ToolDefinition } from './client'
+import type { Message, ModelConfig, ToolCallContent, ToolDefinition } from './client'
 import { ChatStorage } from './ChatStorage'
 import { requestSummary } from './ChatDigest'
 import { conversationLines } from './chatText'
@@ -697,10 +697,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       typeof content === 'string'
         ? content
         : Array.isArray(content)
-          ? content
-              .filter((part): part is TextContent => part?.type === 'text')
-              .map((part) => part.text)
-              .join('')
+          ? content.map((part) => (part?.type === 'text' ? part.text : '')).join('')
           : ''
 
     return messages
