@@ -15,6 +15,8 @@ import type { Message, ToolCallContent } from '@/ai/client'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { DEFAULT_AI_SETTINGS, type AiProvider, type ToolMode } from '@/ai/types'
 import type { ToolContext } from '@/ai/toolContext'
+import { sha256 } from '@/scripting/ScriptTrust'
+import { createScriptTools } from '@/ai/tools/ScriptTool'
 import { createBackgroundTaskTool } from '@/ai/tools/BackgroundTaskTools'
 import {
   hasRunningListener,
@@ -119,56 +121,70 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('starts the script from the offered tool name after approving its resolved revision', async () => {
-  AbeleConfig.getInstance().ai.scriptsEnabled = true
-  const session = await openChat('Named listener', { [TOOL]: 'auto' })
-  expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
-  session.inheritToolSections(['scripts'])
-  const internals = session as unknown as { summarizer: Record<string, () => Promise<void>> }
-  for (const name of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
-    vi.spyOn(internals.summarizer, name).mockResolvedValue(undefined)
-  execute.mockResolvedValue(JSON.stringify({ cursor: 'first', items: [], more: false }))
-  const name = 'manage_background_tasks'
-  let turn = 0
-  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
-    const messages = [...opts.messages]
-    if (turn++) {
-      messages.push({
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Started' }],
-        stopReason: 'stop',
-        timestamp: 2,
-      } as Message)
-      return { messages }
+it.each([false, true])(
+  'starts the approved listener from its offered tool name (automatic=%s)',
+  async (automatic) => {
+    AbeleConfig.getInstance().ai.scriptsEnabled = true
+    const session = await openChat('Named listener', { [TOOL]: 'auto' })
+    expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
+    session.inheritToolSections(['scripts'])
+    const internals = session as unknown as { summarizer: Record<string, () => Promise<void>> }
+    for (const name of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
+      vi.spyOn(internals.summarizer, name).mockResolvedValue(undefined)
+    execute.mockResolvedValue(JSON.stringify({ cursor: 'first', items: [], more: false }))
+    const name = 'manage_background_tasks'
+    let turn = 0
+    vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+      const messages = [...opts.messages]
+      if (turn++) {
+        messages.push({
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Started' }],
+          stopReason: 'stop',
+          timestamp: 2,
+        } as Message)
+        return { messages }
+      }
+      const script = opts.tools.find((tool) => tool.name === TOOL)
+      expect(script).toBeDefined()
+      expect(opts.tools.find((tool) => tool.name === name)?.description).toContain('script_<slug>')
+      const call: ToolCallContent = {
+        type: 'toolCall',
+        id: 'named-listener',
+        name,
+        arguments: { action: 'start_listener', script: script?.name },
+      }
+      expect(await opts.beforeToolCall?.(name, call.id, call.arguments)).toEqual({ pause: true })
+      return { messages, pausedAt: [call] }
+    })
+    if (automatic) {
+      const wake = vi.spyOn(session, 'sendMessage')
+      expect(session.wakeDelegationResult('sample-result')).toBe(true)
+      await wake.mock.results[0].value
+    } else await session.sendMessage('Start the listener')
+    expect(session.isAutomaticTurn).toBe(automatic)
+    expect(session.listenerReview.value).toMatchObject({
+      call: 'named-listener',
+      path: SCRIPT,
+      revision: 'approved',
+    })
+    expect(execute).not.toHaveBeenCalled()
+    await session.approveToolCall()
+    await vi.waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(SCRIPT, expect.anything(), expect.anything())
+    )
+    const [task] = await vaultBackgroundCommands().commands(session.delegationParentId)
+    expect(task.listener).toMatchObject({ script: SCRIPT, revision: 'approved' })
+    if (automatic) {
+      await expect(run(session, { action: 'stop', task_id: task.id })).rejects.toThrow(
+        'no such task in this chat'
+      )
+      expect(hasRunningListener(session.delegationParentId)).toBe(true)
     }
-    const script = opts.tools.find((tool) => tool.name === TOOL)
-    expect(script).toBeDefined()
-    expect(opts.tools.find((tool) => tool.name === name)?.description).toContain('script_<slug>')
-    const call: ToolCallContent = {
-      type: 'toolCall',
-      id: 'named-listener',
-      name,
-      arguments: { action: 'start_listener', script: script?.name },
-    }
-    expect(await opts.beforeToolCall?.(name, call.id, call.arguments)).toEqual({ pause: true })
-    return { messages, pausedAt: [call] }
-  })
-  await session.sendMessage('Start the listener')
-  expect(session.listenerReview.value).toMatchObject({
-    call: 'named-listener',
-    path: SCRIPT,
-    revision: 'approved',
-  })
-  expect(execute).not.toHaveBeenCalled()
-  await session.approveToolCall()
-  await vi.waitFor(() =>
-    expect(execute).toHaveBeenCalledWith(SCRIPT, expect.anything(), expect.anything())
-  )
-  const [task] = await vaultBackgroundCommands().commands(session.delegationParentId)
-  expect(task.listener).toMatchObject({ script: SCRIPT, revision: 'approved' })
-  expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
-  await session.saveForRelease()
-})
+    expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
+    await session.saveForRelease()
+  }
+)
 
 it('answers for a chat that never had a task, without showing the tasks of another', async () => {
   const busy = await openChat('Busy', { create_script: 'ask' })
@@ -289,3 +305,126 @@ it.each(['first', 'behind another call'])(
     await session.saveForRelease()
   }
 )
+
+it('starts and changes the wake policy of a background script in an automatic turn', async () => {
+  const session = await openChat('Sample script', { [TOOL]: 'auto' })
+  const script = ScriptService.getInstance().get(SCRIPT)!
+  script.hash = await sha256('// @name Sample inbox')
+  session.automaticTurn = true
+  execute.mockResolvedValue('sample output')
+  const result = await createScriptTools()[0].execute(
+    'sample-script',
+    { _background: { wake: 'completion' } },
+    undefined,
+    { session, app } as unknown as ToolContext
+  )
+  const { task_id } = said(result) as { task_id: string }
+  await run(session, { action: 'watch', task_id, background: { wake: 'output' } })
+  expect(
+    (await vaultBackgroundCommands().commands(session.delegationParentId))[0].policy.wake
+  ).toBe('output')
+})
+
+it('keeps Stop in force while an automatic turn loads model history', async () => {
+  const session = await openChat('Sample stop', {})
+  session.automaticTurn = true
+  const chat = await session.ensureDelegationParentId()
+  const registry = vaultBackgroundCommands()
+  await registry.registerHttp(
+    'sample-pending',
+    chat,
+    { wake: 'completion' },
+    {
+      node: '',
+      nodeIdentity: '',
+      stream: '',
+      path: session.currentChatFile.value!.path,
+      scriptTool: TOOL,
+    }
+  )
+  let loaded!: () => void
+  vi.spyOn(session, 'ensureModelHistory').mockReturnValue(
+    new Promise<void>((resolve) => {
+      loaded = resolve
+    })
+  )
+  const loop = vi.spyOn(session, 'runAgentLoopOnce').mockResolvedValue(undefined)
+  const turn = session.runAgentLoop(true)
+  session.abort()
+  loaded()
+  await turn
+  expect(loop).not.toHaveBeenCalled()
+  expect(session.wakeDelegationResult('sample-late-result')).toBe(false)
+  await vi.waitFor(async () => expect((await registry.commands(chat))[0].wakePaused).toBe(true))
+})
+
+it('continues a chain of three background runs through approvals and wakes once per completion', async () => {
+  stop()
+  stop = startVaultBackgroundCommands(app as never, () => false)
+  AbeleConfig.getInstance().ai.scriptsEnabled = true
+  const session = await openChat('Sample chain', { [TOOL]: 'ask' })
+  session.inheritToolSections(['scripts'])
+  const script = ScriptService.getInstance().get(SCRIPT)!
+  script.hash = await sha256('// @name Sample inbox')
+  execute.mockResolvedValue('sample result')
+  const summarizer = session as unknown as { summarizer: Record<string, () => Promise<void>> }
+  for (const name of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
+    vi.spyOn(summarizer.summarizer, name).mockResolvedValue(undefined)
+
+  const args = { _background: { wake: 'completion' } }
+  const registry = vaultBackgroundCommands()
+  const chat = await session.ensureDelegationParentId()
+  let launch = 1
+  let answered = true
+  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+    await opts.onFirstAssistantTurn?.()
+    const messages = [...opts.messages]
+    if (answered && launch < 3) {
+      expect(session.isAutomaticTurn).toBe(true)
+      const call: ToolCallContent = {
+        type: 'toolCall',
+        name: TOOL,
+        id: 'sample-stage-' + ++launch,
+        arguments: args,
+      }
+      answered = false
+      expect(await opts.beforeToolCall?.(TOOL, call.id, args)).toEqual({ pause: true })
+      return { messages, pausedAt: [call] }
+    }
+    answered = true
+    return {
+      messages: [
+        ...messages,
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Done' }],
+          stopReason: 'stop',
+          timestamp: 2,
+        } as Message,
+      ],
+    }
+  })
+  await createScriptTools()[0].execute('sample-stage-1', args, undefined, {
+    session,
+    app,
+    approved: true,
+  } as unknown as ToolContext)
+  for (const stage of [1, 2, 3]) {
+    await vi.waitFor(async () => {
+      const tasks = await registry.commands(chat)
+      expect(tasks).toHaveLength(stage)
+      expect(tasks.every((task) => task.terminal?.kind === 'exit')).toBe(true)
+    })
+    expect(
+      await registry.deliver(chat, {
+        admit: (owner, batch) => session.wakeForBackgroundTasks(owner, batch, () => true),
+      })
+    ).toBe(true)
+    if (stage < 3) {
+      expect(session.pendingToolCalls.value[0]?.id).toBe('sample-stage-' + (stage + 1))
+      await session.approveToolCall()
+    }
+  }
+  expect(execute).toHaveBeenCalledTimes(3)
+  expect(await registry.claim(chat)).toBeUndefined()
+})

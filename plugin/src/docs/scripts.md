@@ -566,6 +566,8 @@ it across a restart too.
 
 ## Background script calls
 
+An agent can start the next background script from a wake. The chat’s ordinary tool permissions apply.
+
 Agent script tools accept `_background: {wake: "output", contains: "ready"}`. Omit the filter to wake for all output or use `wake: "completion"` for completion only. Read and stop the run with `manage_background_tasks` or from Background activity. The running scripts list stops the same run. Apps cannot keep a script alive across a restart. Its saved output stays in the inbox and the task reports interruption. Background scripts cannot ask for interactive input or new key consent.
 
 A background script runs as a single task. Put shared logic in functions instead of calling `ctx.runScript` from it. A background script cannot open a view. When the run ends, its pending fetches and timers are cancelled and its `ctx.books.onChange` listeners are removed.

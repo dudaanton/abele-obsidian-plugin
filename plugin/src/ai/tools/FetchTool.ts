@@ -116,10 +116,8 @@ export function createFetchTool(): AgentTool {
         if (params.timeout_ms !== undefined)
           throw new Error('timeout_ms is for foreground fetch. Background fetch uses idle_ms.')
         const session = context?.session
-        if (!session || session.isAutomaticTurn || session.getToolMode('fetch') === 'off')
-          throw new Error(
-            'Background HTTP requires an enabled fetch tool in a human-started chat turn'
-          )
+        if (!session || session.kind === 'run' || session.getToolMode('fetch') === 'off')
+          throw new Error('Background HTTP requires an enabled fetch tool in a chat turn')
         const options = backgroundOptions.parse(params.background)
         const once = context?.downloadKeyConsent
         if (once && (options.resume || options.format === 'poll'))

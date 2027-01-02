@@ -1805,7 +1805,8 @@ export class ChatSession
     this.wakes.delegationWakeStopped = true
     ++this.wakes.delegationStopEpoch
     const parent = this.delegationParentId
-    if (parent && wasRunning && !closing) pauseBackgroundWakes(parent)
+    if (parent && !closing && (wasRunning || this.turn.startingTurns.value > 0))
+      pauseBackgroundWakes(parent)
     if (parent)
       void NodeService.stopDelegationWaiters(parent).catch((error) => {
         console.error('[Abele] Could not clear delegation waiters on Stop', error)

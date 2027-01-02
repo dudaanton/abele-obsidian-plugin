@@ -149,6 +149,8 @@ async function exercise(layout: string) {
         watch: "// @name Wait for shipments\\nawait new Promise(resolve=>{ const timer=setTimeout(resolve,60000); ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true}) })",
         failure: '// @name Validate inventory\\nthrow Error("sample validation failed")',
       };
+      for(const name of ['First stage','Second stage','Third stage'])
+        scripts[name]='// @name '+name+'\\nreturn "stage complete";';
       const files=[];
       window.__sampleScriptCleanup=async()=>{
         await cleanup();
@@ -173,7 +175,7 @@ async function exercise(layout: string) {
       for(const script of service.getAll()) if(files.some(file=>file.path===script.path)) service.confirm(script);
       session.inheritToolSections(['web','delegation','scripts']);
       const modes={...session.toolModes.value};
-      for(const name of ['script_shipment-report','script_wait-for-shipments','script_validate-inventory']) modes[name]='auto';
+      for(const name of ['script_shipment-report','script_wait-for-shipments','script_validate-inventory','script_first-stage','script_second-stage','script_third-stage']) modes[name]='auto';
       session.toolModes.value=modes;
       const until=async(probe,ms=20000)=>{
         const deadline=Date.now()+ms;
@@ -276,6 +278,35 @@ async function exercise(layout: string) {
         await until(()=>modal()?.textContent.includes('Stopped'));
         return true;
       };
+      window.__sampleScriptChain=async()=>{
+        await until(()=>!session.isBusy && !session.isMidTurn);
+        const stages=['script_first-stage','script_second-stage','script_third-stage'];
+        const tasks=[];
+        let turns=0;
+        session.runAgentLoop=async(unattended,started)=>{
+          if(!unattended || !session.isAutomaticTurn) throw Error('Expected an automatic stage');
+          await started?.();
+          const notices=session.allChatMessages.filter(message=>message.sessionMark?.taskWake);
+          if(!/^(First|Second|Third) stage · /.test(notices.at(-1)?.sessionMark?.text ?? '')) return;
+          const stage=stages[++turns];
+          if(!stage) throw Error('Unexpected wake after Stop');
+          tasks.push(await invoke(stage,{_background:{wake:'completion'}}));
+          if(turns===2) {
+            session.isStreaming.value=true;
+            session.abort();
+            session.isStreaming.value=false;
+          }
+        };
+        tasks.push(await invoke(stages[0],{_background:{wake:'completion'}}));
+        await until(async()=>{
+          const rows=await invoke('manage_background_tasks',{action:'list'});
+          return tasks.length===3 && tasks.every(task=>rows.some(
+            row=>row.task_id===task.task_id && row.state==='finished'));
+        });
+        await new Promise(resolve=>setTimeout(resolve,2200));
+        if(turns!==2) throw Error('Expected two automatic turns before Stop, got '+turns);
+        return true;
+      };
       window.__sampleScriptRestart=async()=>{
         config.ai.enabled=false;
         session.automaticTurn=false;
@@ -298,6 +329,7 @@ async function exercise(layout: string) {
     expect(await evalLong('window.__sampleScriptFail()', 40000)).toBe('true')
     columnShot(`${shots}/${layout}-script-failed.png`)
     expect(await evalLong('window.__sampleScriptStop()', 30000)).toBe('true')
+    expect(await evalLong('window.__sampleScriptChain()', 40000)).toBe('true')
     if (layout === 'desktop') {
       restarting = JSON.parse(await evalLong('window.__sampleScriptRestart()', 30000))
       await reloadApp()

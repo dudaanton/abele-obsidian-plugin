@@ -153,6 +153,7 @@ it.each([
   registerHttp.mockResolvedValue(true)
   const tool = createFetchTool()
   const session = {
+    isAutomaticTurn: true,
     branchLeafId: 'branch',
     delegationParentId: 'chat',
     currentChatFile: { value: { path: 'Sample.abchat' } },

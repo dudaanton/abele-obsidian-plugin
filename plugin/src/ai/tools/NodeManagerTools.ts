@@ -364,7 +364,6 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
               throw new Error(agentText('node.manager.permissionChanged'))
           }
           if (background) {
-            if (parent.isAutomaticTurn) throw new Error('Background launches require a human turn')
             const file = parent.currentChatFile.value
             if (!file) throw new Error('Background commands require a saved chat')
             await parent.saveForRelease()

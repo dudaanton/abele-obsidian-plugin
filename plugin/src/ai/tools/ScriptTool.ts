@@ -51,8 +51,8 @@ export function createScriptTools(): AgentTool[] {
       }
       if (requestedBackground) {
         const session = ctx?.session
-        if (!ctx || !session || session.isAutomaticTurn)
-          throw new Error('Background scripts require a human-started saved chat turn')
+        if (!ctx || !session || session.kind === 'run')
+          throw new Error('Background scripts require a saved chat turn')
         const { _background, ...scriptInputs } = inputs
         const policy = backgroundPolicy.parse(_background)
         const anchor = session.branchLeafId ?? undefined

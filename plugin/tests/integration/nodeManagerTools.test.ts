@@ -891,6 +891,7 @@ it('retries the real background tool after its first baseline was saved', async 
     }),
   } as never)
   const owner = {
+    isAutomaticTurn: true,
     overrides: ref({
       nodeScope: [
         {

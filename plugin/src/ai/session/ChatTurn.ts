@@ -97,7 +97,7 @@ export interface TurnHost {
   readonly turnPolicy: TurnPolicy
   processAllPendingToolCalls(approved?: ApprovedCall): Promise<void>
   readonly approvals: Pick<ChatApprovals, 'showInterruptedCall' | 'widenScopeFor' | 'callIdUsed'>
-  readonly wakes: Pick<ChatWakes, 'resumeDelegationWake'>
+  readonly wakes: Pick<ChatWakes, 'resumeDelegationWake' | 'delegationStopEpoch'>
   readonly persistence: Pick<ChatPersistence, 'persistTimer'>
 }
 
@@ -387,12 +387,17 @@ export class ChatTurn {
     unattended = false,
     onFirstAssistantTurn?: () => Promise<void>
   ): Promise<void> {
+    const stopEpoch = this.host.wakes.delegationStopEpoch
     const started = this.holdTurnStart()
     try {
       await this.host.ensureModelHistory()
     } catch (error) {
       started()
       throw error
+    }
+    if (stopEpoch !== this.host.wakes.delegationStopEpoch || this.host.destroyed) {
+      started()
+      return
     }
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++

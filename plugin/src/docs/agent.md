@@ -363,6 +363,11 @@ The Background activity badge shows how many tasks are running or paused. If nei
 group has tasks, a check mark signals unread finished output. The tooltip names the
 tasks, and opening the badge shows Running, Paused, and Finished sections.
 
+A completion, output, file watch or listener can wake a chat. The agent can continue
+background work on that turn, including starting scripts, HTTP requests, node commands
+and listeners. The chat’s ordinary permissions apply, and listener setup still asks for
+approval. Stop prevents further automatic turns until you send a message or resume.
+
 Closing a chat tab stops its listener and pauses file watches, HTTP polls, and
 automatic wakes. Running commands, scripts, and one-shot requests can finish and
 keep their output. Background work never opens a closed chat. Reopen the chat
