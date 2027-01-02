@@ -28,7 +28,7 @@ function solidBitmap(red: number, green: number, blue: number) {
   return image
 }
 
-async function verify(fallback: boolean, popout = false, late = false) {
+async function verify(fallback: boolean, popout = false, late = false, deferred = false) {
   const cover = [26, 160, 96]
   const gallery = [221, 100, 34]
   const server = createServer((request, response) => {
@@ -63,7 +63,7 @@ async function verify(fallback: boolean, popout = false, late = false) {
         '(async () => {' +
           SCRIPT +
           '\nreturn run(' +
-          JSON.stringify({ fallback, popout, late, path, note, shots, cover, gallery }) +
+          JSON.stringify({ fallback, popout, late, deferred, path, note, shots, cover, gallery }) +
           ')\n})()'
       )
     )
@@ -80,7 +80,7 @@ async function verify(fallback: boolean, popout = false, late = false) {
     expect(result.top.missingInk).toBeLessThan(12)
     expect(result.top.clampMismatch).toBeLessThan(0.12)
     expect(result.top.edgeMismatch).toBeLessThan(0.15)
-    if (!late) expect(result.scrolled.scroll).toBeGreaterThan(0)
+    if (!late && !deferred) expect(result.scrolled.scroll).toBeGreaterThan(0)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -134,7 +134,7 @@ function browserScript() {
       const tool = api.createScreenshotTool(
         options.fallback
           ? api.captureScreenshotClone
-          : options.late
+          : options.late || options.deferred
             ? async (el: HTMLElement, rect: any) => {
                 lateRect = rect
                 lateCoverBox = el
@@ -236,7 +236,7 @@ function browserScript() {
           }
         }
         const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
-        if (options.late) rect = lateRect
+        if (options.late || options.deferred) rect = lateRect
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
           .split(' (visible area')[0]
@@ -325,6 +325,43 @@ function browserScript() {
         }
       }
 
+      if (options.deferred) {
+        const previous = createTab(app.workspace, 'tab')
+        await app.workspace.revealLeaf(previous)
+        // Model the host's restored-leaf boundary while keeping this fixture in one window.
+        const view = tab.view
+        const savedState = tab.getViewState()
+        const originalState = tab.getViewState
+        const originalLoad = tab.loadIfDeferred
+        const originalFile = Object.getOwnPropertyDescriptor(view, 'file')
+        Object.defineProperty(view, 'file', { configurable: true, value: undefined })
+        Object.defineProperty(tab, 'isDeferred', { configurable: true, value: true })
+        tab.getViewState = () => savedState
+        let loads = 0
+        const restoreFile = () => {
+          if (originalFile) Object.defineProperty(view, 'file', originalFile)
+          else Reflect.deleteProperty(view, 'file')
+        }
+        tab.loadIfDeferred = async () => {
+          loads++
+          restoreFile()
+        }
+        try {
+          const top = await sample('deferred', cover, options.cover, false)
+          let copies = 0
+          app.workspace.iterateAllLeaves((leaf: any) => {
+            if (leaf.getViewState().state?.file === file.path) copies++
+          })
+          if (!loads || copies !== 1) throw new Error('Screenshot did not reuse the deferred leaf')
+          return { top, scrolled: top }
+        } finally {
+          restoreFile()
+          Reflect.deleteProperty(tab, 'isDeferred')
+          tab.getViewState = originalState
+          tab.loadIfDeferred = originalLoad
+          previous.detach()
+        }
+      }
       let coveringTab: any
       if (options.late) {
         coveringTab = createTab(app.workspace, 'tab')
@@ -383,6 +420,12 @@ describe.skipIf(onPhone() || !isObsidianRunning() || !hasTestApi())(
     it(
       'waits for a cover mounted after showing a hidden note',
       () => verify(false, false, true),
+      180_000
+    )
+
+    it(
+      'loads the existing deferred note without opening a duplicate',
+      () => verify(false, false, false, true),
       180_000
     )
 

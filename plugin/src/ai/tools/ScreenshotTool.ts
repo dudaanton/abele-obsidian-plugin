@@ -272,7 +272,10 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
       let shown: WorkspaceLeaf | undefined
       let collapsedMatch = false
       workspace.iterateAllLeaves((leaf) => {
-        if ((leaf.view as { file?: TFile }).file?.path !== path) return
+        const openPath =
+          (leaf.view as { file?: TFile }).file?.path ??
+          (leaf.isDeferred ? leaf.getViewState().state?.file : undefined)
+        if (openPath !== path) return
         if (visibleRect(leaf.view.containerEl)) {
           shown ??= leaf
           return
@@ -292,6 +295,7 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
         throw new Error('File is not on screen. Bring its sidebar tab into view to capture it.')
       }
 
+      const wasDeferred = targetLeaf?.isDeferred
       const previousActive = workspace.activeLeaf
       let previousTab: WorkspaceLeaf | undefined
       let previousFocus: HTMLElement | null = null
@@ -314,11 +318,12 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
           workspace.setActiveLeaf(targetLeaf, { focus: false })
         }
 
+        if (wasDeferred) await abortable(targetLeaf.loadIfDeferred(), signal)
         const el = targetLeaf.view.containerEl
-        if (!shown) await waitForSettledContent(el, () => visibleRect(el), signal)
+        if (!shown || wasDeferred) await waitForSettledContent(el, () => visibleRect(el), signal)
         let rect = visibleRect(el)
         if (!rect) throw new Error('File is not on screen. Bring its tab into view to capture it.')
-        if (shown) await waitForImages(el, rect, signal)
+        if (shown && !wasDeferred) await waitForImages(el, rect, signal)
         rect = visibleRect(el)
         if (!rect) throw new Error('The tab moved off screen while waiting for pictures.')
         const dataUrl = await abortable(capture(el, rect, signal), signal)

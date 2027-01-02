@@ -253,7 +253,14 @@ it.each(['success', 'error', 'abort'])('restores a hidden tab after %s', async (
   const root = {}
   const parent = {}
   const oldTab = { parent, view: { containerEl: previous.content } }
-  const target = { parent, getRoot: () => root, view: { file, containerEl: hidden.content } }
+  const target = {
+    parent,
+    getRoot: () => root,
+    getViewState: () => ({ state: { file: path } }),
+    isDeferred: true,
+    loadIfDeferred: vi.fn(async () => {}),
+    view: { containerEl: hidden.content },
+  }
   app.workspace.leftSplit = { collapsed: true } as never
   const sidebar = {
     getRoot: () => app.workspace.leftSplit,
@@ -281,6 +288,7 @@ it.each(['success', 'error', 'abort'])('restores a hidden tab after %s', async (
   const controller = new AbortController()
   const tool = createScreenshotTool(async (el) => {
     if (outcome === 'success') expect(mounted).toHaveBeenCalled()
+    expect(target.loadIfDeferred).toHaveBeenCalledOnce()
     expect(active).toBe(target)
     expect(el).toBe(hidden.content)
     if (outcome === 'error') throw new Error('Sample capture failure')
