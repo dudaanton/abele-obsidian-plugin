@@ -68,6 +68,12 @@ async function verify(fallback: boolean, popout = false) {
       )
     )
     expect(result.error).toBeUndefined()
+    for (const [phase, shot] of Object.entries<{ legacyError?: string }>({
+      top: result.top,
+      scrolled: result.scrolled,
+    })) {
+      if (shot.legacyError) console.info('Original clone failed at ' + phase, shot.legacyError)
+    }
     if (popout) expect(result.top.overlayColor).toBeGreaterThan(30)
     expect(result.top.color).toBeGreaterThan(30)
     expect(result.scrolled.color).toBeGreaterThan(30)
@@ -201,6 +207,22 @@ function browserScript() {
         const reference = inspect
           ? (await captureRemote.getCurrentWebContents().capturePage(rect)).toDataURL()
           : ''
+        let legacyError: string | undefined
+        if (options.fallback) {
+          // Capture the same viewport with the original clone options before the corrected shot.
+          try {
+            const legacy = await api.slideImageRenderer.toPng(root, {
+              width: rect.width,
+              height: rect.height,
+            })
+            fs.writeFileSync(
+              prefix + '-legacy.png',
+              host.Buffer.from(legacy.split(',')[1], 'base64')
+            )
+          } catch (error) {
+            legacyError = String(error)
+          }
+        }
         const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
@@ -275,6 +297,7 @@ function browserScript() {
           }
         }
         return {
+          legacyError,
           color: colored.count,
           overlayColor: overlay
             ? scan(overlay.getBoundingClientRect(), (i) =>
