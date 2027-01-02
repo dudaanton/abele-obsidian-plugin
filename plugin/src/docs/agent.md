@@ -169,7 +169,8 @@ even outside the parent's scope. The access follows a rename and expires on dele
 run's ceiling includes the direct caller's live grants at dispatch. Overwrites and paths named
 in a result confer no access. The caller still needs its own access to read a returned file.
 Chat logs and `.abcomment` files earn no creation grant. Ordinary chats save the file entry
-with their workspace scope. Grants that pass a delegation ceiling live with the running chat.
+with their workspace scope. Delegated runs keep only the live file identity for new outputs.
+A node-hosted nested run receives the caller's grants only during live dispatch on the same host.
 Saved vault runs reopen as read-only transcripts.
 
 `maxDelegateDepth` counts from the root and the narrowest chain limit wins.

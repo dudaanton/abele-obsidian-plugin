@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCopyFileTool } from '@/ai/tools/CopyFileTool'
 import { createCreateFileTool } from '@/ai/tools/CreateFileTool'
 import { createReadFileTool } from '@/ai/tools/ReadFileTool'
 import { createLsTool } from '@/ai/tools/LsTool'
@@ -378,5 +379,99 @@ it('restores a limited ordinary chat with access to its created note and downloa
   } finally {
     reopened.destroy()
     chat.destroy()
+  }
+})
+
+it('revokes separate own and inherited grants when removing entries or clearing access', async () => {
+  const parent = new ScopeResolver()
+  const file = await app.vault.create('sample-one.md', 'one')
+  const other = await app.vault.create('sample-two.md', 'two')
+  parent.grantCreatedFile(file)
+  parent.grantCreatedFile(other)
+  const child = new ScopeResolver()
+  child.setCeiling(parent.snapshot(), true)
+  child.remove({ type: 'file', path: file.path })
+  expect(child.isInScope(file.path)).toBe(false)
+  expect(child.isInScope(other.path)).toBe(true)
+  expect(parent.isInScope(file.path)).toBe(true)
+  child.clear()
+  expect(child.isInScope(other.path)).toBe(false)
+  parent.replaceEntries([{ type: 'file', path: other.path }])
+  expect(parent.isInScope(file.path)).toBe(false)
+  expect(parent.isInScope(other.path)).toBe(true)
+  parent.clear()
+  expect(parent.isInScope(other.path)).toBe(false)
+})
+
+it('denies a replacement inside the parent folder but outside the child folder', async () => {
+  const parent = new ScopeResolver()
+  parent.addFolder('Project')
+  const child = new ScopeResolver()
+  child.addFolder('Project/Public')
+  child.setCeiling(parent.snapshot())
+  const path = 'Project/sample-output.md'
+  const file = await app.vault.create(path, 'output')
+  child.grantCreatedFile(file)
+  expect(child.isInScope(path)).toBe(true)
+  await app.vault.delete(file)
+  await app.vault.create(path, 'replacement')
+  expect(child.isInScope(path)).toBe(false)
+})
+
+it('does not grant script copies of out-of-scope sources', async () => {
+  const scope = new ScopeResolver()
+  const tool = createCopyFileTool({ skipScope: true, scriptAuthor: true })
+  await tool.execute(
+    'sample-copy',
+    { from: 'Project/sample-note.md', to: 'sample-copy.md' },
+    undefined,
+    { scope }
+  )
+  expect(scope.isInScope('sample-copy.md')).toBe(false)
+  scope.addFolder('Project')
+  await tool.execute(
+    'allowed-copy',
+    { from: 'Project/sample-note.md', to: 'allowed-copy.md' },
+    undefined,
+    { scope }
+  )
+  expect(scope.isInScope('allowed-copy.md')).toBe(true)
+})
+
+it('bounds identity lookups and reuses the resolved inventory', async () => {
+  const scope = new ScopeResolver()
+  scope.setCeiling(new ScopeResolver())
+  const paths = []
+  for (let i = 0; i < 80; i++) {
+    const file = await app.vault.create(`sample-${i}.md`, 'output')
+    scope.grantCreatedFile(file)
+    paths.push(file.path)
+  }
+  const lookup = vi.spyOn(app.vault, 'getAbstractFileByPath')
+  const resolved = scope.resolve()
+  lookup.mockClear()
+  for (const path of paths) {
+    expect(scope.isInScope(path)).toBe(true)
+    expect(scope.resolve()).toBe(resolved)
+    expect(scope.filterInScope([path])).toEqual([path])
+  }
+  expect(lookup.mock.calls.length).toBeLessThanOrEqual(paths.length * 2)
+  scope.destroy()
+})
+
+it('preserves grants on same-chat scope reconciliation and drops them on reset', async () => {
+  const chat = new ChatSession(ChatService.getInstance(), undefined, { kind: 'run' })
+  const caller = new ScopeResolver()
+  try {
+    chat.applyRunScope([], false, caller.snapshot(), true)
+    const file = await app.vault.create('sample-chat-output.md', 'output')
+    chat.scopeResolver.grantCreatedFile(file)
+    chat.restoreOverrides({ scope: [], fullVaultAccess: false })
+    expect(chat.scopeResolver.isInScope(file.path)).toBe(true)
+    await chat.reset()
+    expect(chat.scopeResolver.isInScope(file.path)).toBe(false)
+  } finally {
+    chat.destroy()
+    caller.destroy()
   }
 })

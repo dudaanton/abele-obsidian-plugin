@@ -48,8 +48,7 @@ const scopeEntries = computed(() => scope.value?.entries.value ?? [])
 
 const onEntriesUpdate = (entries: ScopeEntry[]) => {
   if (!scope.value) return
-  scope.value.entries.value = entries
-  scope.value.invalidate()
+  scope.value.replaceEntries(entries)
 }
 
 const removeUnsure = (entry: ScopeEntry) => {

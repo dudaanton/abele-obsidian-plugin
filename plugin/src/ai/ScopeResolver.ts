@@ -27,6 +27,7 @@ export class ScopeResolver {
   public readonly fullVaultAccess = ref(false)
 
   /** Cached resolved paths — invalidated on scope change */
+  private resolvedCache: Set<string> | null = null
   private _cache: Set<string> | null = null
   /**
    * Group membership of the whole vault, kept until the vault or its metadata changes. The
@@ -77,7 +78,7 @@ export class ScopeResolver {
   setCeiling(scope: ScopeResolver, inheritCreatedFiles = false): void {
     this.inheritCreatedFiles = inheritCreatedFiles
     this.ceiling = scope
-    this._cache = null
+    this.invalidate()
   }
 
   /** Entries name files by path, and go with a file that is renamed. */
@@ -91,15 +92,15 @@ export class ScopeResolver {
   /** The ceiling is a copy taken when the run started, so nothing else keeps it in step. */
   followCeilingRename(from: string, to: string): void {
     this.ceiling?.followScopeRename(from, to)
-    this._cache = null
+    this.resolvedCache = this._cache = null
   }
 
-  snapshot(): ScopeResolver {
+  snapshot(keepCreated = true): ScopeResolver {
     const copy = new ScopeResolver()
     copy.entries.value = this.entries.value.map((entry) => ({ ...entry }))
     copy.fullVaultAccess.value = this.fullVaultAccess.value
-    copy.ceiling = this.ceiling?.snapshot() ?? null
-    for (const file of this.createdFiles) copy.createdFiles.add(file)
+    copy.ceiling = this.ceiling?.snapshot(keepCreated) ?? null
+    if (keepCreated) for (const file of this.createdFiles) copy.createdFiles.add(file)
     copy.inheritCreatedFiles = this.inheritCreatedFiles
     return copy
   }
@@ -145,7 +146,8 @@ export class ScopeResolver {
   grantCreatedFile(file: TFile): void {
     if (isPrivatePath(file.path)) return
     this.createdFiles.add(file)
-    this.addFile(file.path)
+    if (this.ceiling) this.invalidate()
+    else this.addFile(file.path)
   }
 
   private *liveCreatedFiles(): Generator<TFile> {
@@ -157,9 +159,36 @@ export class ScopeResolver {
     if (this.inheritCreatedFiles && this.ceiling) yield* this.ceiling.liveCreatedFiles()
   }
 
+  /** Trust only an in-process caller snapshot, never a path claimed by a tool or the node. */
+  inheritLiveCreations(source: ScopeResolver): void {
+    for (const file of source.liveCreatedFiles()) this.createdFiles.add(file)
+    this.invalidate()
+  }
+
+  private hasCreatedIdentity(file: TFile): boolean {
+    return (
+      this.createdFiles.has(file) ||
+      (this.inheritCreatedFiles && (this.ceiling?.hasCreatedIdentity(file) ?? false))
+    )
+  }
+
   private hasCreatedFile(path: string): boolean {
-    for (const file of this.liveCreatedFiles()) if (file.path === path) return true
-    return false
+    if ((!this.createdFiles.size && !this.inheritCreatedFiles) || isPrivatePath(path)) return false
+    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
+    return file instanceof TFile && this.hasCreatedIdentity(file)
+  }
+
+  private forgetCreatedFile(file: TFile): void {
+    this.createdFiles.delete(file)
+    this.ceiling?.forgetCreatedFile(file)
+    this.invalidate()
+  }
+
+  forgetCreatedFiles(): void {
+    this.createdFiles.clear()
+    this.inheritCreatedFiles = false
+    this.ceiling = this.ceiling?.snapshot(false) ?? null
+    this.invalidate()
   }
 
   addFile(path: string): void {
@@ -175,40 +204,60 @@ export class ScopeResolver {
     const normalized = path.replace(/\/+$/, '')
     if (!this.entries.value.some((e) => e.type === 'folder' && e.path === normalized)) {
       this.entries.value = [...this.entries.value, { type: 'folder', path: normalized }]
-      this._cache = null
+      this.resolvedCache = this._cache = null
     }
   }
 
   addPattern(pattern: string): void {
     if (!this.entries.value.some((e) => e.type === 'pattern' && e.path === pattern)) {
       this.entries.value = [...this.entries.value, { type: 'pattern', path: pattern }]
-      this._cache = null
+      this.resolvedCache = this._cache = null
     }
   }
 
   addGroup(path: string): void {
     if (!this.entries.value.some((e) => e.type === 'group' && e.path === path)) {
       this.entries.value = [...this.entries.value, { type: 'group', path }]
-      this._cache = null
+      this.resolvedCache = this._cache = null
     }
   }
 
+  replaceEntries(entries: ScopeEntry[]): void {
+    const removed = this.entries.value.filter(
+      (entry) => !entries.some((next) => next.type === entry.type && next.path === entry.path)
+    )
+    if (!entries.length || removed.some((entry) => entry.type !== 'file')) this.forgetCreatedFiles()
+    else for (const entry of removed) this.revokeEntryGrant(entry)
+    this.entries.value = entries
+    this.invalidate()
+  }
+
+  private revokeEntryGrant(entry: ScopeEntry): void {
+    if (entry.type !== 'file') return
+    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(entry.path)
+    if (!(file instanceof TFile)) return
+    this.ceiling = this.ceiling?.snapshot() ?? null
+    this.forgetCreatedFile(file)
+  }
+
   remove(entry: ScopeEntry): void {
+    this.revokeEntryGrant(entry)
     this.entries.value = this.entries.value.filter(
       (e) => !(e.type === entry.type && e.path === entry.path)
     )
-    this._cache = null
+    this.invalidate()
   }
 
   clear(): void {
+    this.forgetCreatedFiles()
     this.entries.value = []
     this.fullVaultAccess.value = false
-    this._cache = null
+    this.resolvedCache = this._cache = null
   }
 
   setFullVaultAccess(value: boolean): void {
     this.fullVaultAccess.value = value
-    this._cache = null
+    this.resolvedCache = this._cache = null
   }
 
   // ── Resolution ──
@@ -216,8 +265,11 @@ export class ScopeResolver {
   /** Resolve all scope entries to a set of file paths */
   resolve(): Set<string> {
     const base = this.resolveEntries()
+    if (this.resolvedCache) return this.resolvedCache
     const created = [...this.liveCreatedFiles()]
-    return created.length ? new Set([...base, ...created.map((file) => file.path)]) : base
+    return (this.resolvedCache = created.length
+      ? new Set([...base, ...created.map((file) => file.path)])
+      : base)
   }
 
   private resolveEntries(): Set<string> {
@@ -227,7 +279,7 @@ export class ScopeResolver {
     const absent = offloads.files()
     const inventory = JSON.stringify(absent.map((file) => file.path).sort())
     if (inventory !== this.externalInventory) {
-      this._cache = null
+      this.resolvedCache = this._cache = null
       this.externalInventory = inventory
     }
     if (this._cache) return this._cache
@@ -364,8 +416,7 @@ export class ScopeResolver {
     if (this.fullVaultAccess.value) {
       const ceiling = this.ceiling
       if (!ceiling) return paths
-      const inherited = new Set(ceiling.filterInScope(paths))
-      return paths.filter((path) => inherited.has(path) || this.hasCreatedFile(path))
+      return paths.filter((path) => this.isInScope(path))
     }
     const resolved = this.resolve()
     return paths.filter((p) => resolved.has(p))
@@ -373,7 +424,7 @@ export class ScopeResolver {
 
   /** Invalidate cache (call after vault changes) */
   invalidate(): void {
-    this._cache = null
+    this.resolvedCache = this._cache = null
     this._groupIndex = null
     this.groupCounts.clear()
     this.groupVersion.value++

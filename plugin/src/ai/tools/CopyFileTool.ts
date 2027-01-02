@@ -49,6 +49,7 @@ export function createCopyFileTool(opts?: {
       if (app.vault.getAbstractFileByPath(safeTo)) {
         throw new Error(`Destination exists: ${safeTo}`)
       }
+      const scopedSource = !opts?.skipScope || ctx?.scope.isInScope(from)
       requireSmallChat(file)
       const content = chatCopyBytes(file.path, file.basename, await app.vault.readBinary(file))
       signal?.throwIfAborted()
@@ -63,7 +64,8 @@ export function createCopyFileTool(opts?: {
         )
       assertExternalDestinationAvailable(app, safeTo)
       const copy = await app.vault.createBinary(safeTo, content)
-      if (ctx || !opts?.skipScope) scopeOf(ctx).grantCreatedFile(copy)
+      if (scopedSource && (!opts?.skipScope || ctx?.scope.isInScope(from)))
+        scopeOf(ctx).grantCreatedFile(copy)
       return {
         content: [
           { type: 'text', text: `Copied: ${from} → ${safeTo}${renamed ? ` (${renamed})` : ''}` },

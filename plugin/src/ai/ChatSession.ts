@@ -978,6 +978,7 @@ export class ChatSession
     this.editOverrides(next)
 
     if (key === 'scope') {
+      this.scopeResolver.forgetCreatedFiles()
       this.persistence.metadataIntent.noteScopeReset(this.agent.value?.fullVaultAccess ?? false)
       this.syncScopeFromAgent()
     }
@@ -1000,6 +1001,7 @@ export class ChatSession
   bindAgent(agentId: string, options: { keepNodeScope?: boolean } = {}): boolean {
     if (agentId === this.agentId.value) return false
 
+    this.scopeResolver.forgetCreatedFiles()
     this.persistence.metadataIntent.noteAgentSwitch()
     this.agentId.value = agentId
     this.editOverrides(
@@ -1251,9 +1253,10 @@ export class ChatSession
     ceiling: ScopeResolver,
     inheritCreatedFiles = false
   ): void {
+    this.scopeResolver.forgetCreatedFiles()
     this.overrides.value = { ...this.overrides.value, scope: [...entries], fullVaultAccess }
-    this.scopeResolver.setCeiling(ceiling, inheritCreatedFiles)
     this.applyScope(entries, fullVaultAccess)
+    this.scopeResolver.setCeiling(ceiling, inheritCreatedFiles)
   }
 
   offeredSkills() {
@@ -1303,6 +1306,18 @@ export class ChatSession
   /** Replaces the resolver contents without the change reading as a user edit. */
   private applyScope(entries: ScopeEntry[], fullVaultAccess: boolean): void {
     this.pruneUnsureScope(entries, fullVaultAccess)
+    const anchor = this.anchor.value
+    const effective =
+      anchor &&
+      !anchor.message &&
+      !entries.some((entry) => entry.type === 'file' && entry.path === anchor.note)
+        ? [...entries, { type: 'file', path: anchor.note }]
+        : entries
+    if (
+      fullVaultAccess === this.scopeResolver.fullVaultAccess.value &&
+      sameSetting(effective, this.scopeResolver.entries.value)
+    )
+      return
     this.syncingScope = true
     try {
       this.scopeResolver.clear()
@@ -1838,6 +1853,7 @@ export class ChatSession
     await this.save()
     // After the last save of the old chat, whose refusal says nothing about the new one.
     this.persistence.startAnew()
+    this.scopeResolver.forgetCreatedFiles()
     this.approvalFailure.value = null
     this.attentionState.ownStarts.clear()
     this.attentionState.answeredCalls.clear()
@@ -1911,6 +1927,7 @@ export class ChatSession
    * which is exactly the surprise this design is meant to avoid.
    */
   private restoreAgentBinding(metadata: ChatMetadata | null | undefined): boolean {
+    this.scopeResolver.forgetCreatedFiles()
     const registry = AgentRegistry.getInstance()
     const config = AbeleConfig.getInstance().ai
 

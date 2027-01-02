@@ -179,7 +179,7 @@ describe('screenshot of a script view', () => {
     const saved = result.content[0].text.replace('Screenshot saved: ', '')
     expect(GlobalStore.getInstance().app.vault.getAbstractFileByPath(saved)).not.toBeNull()
     expect(scope.isInScope(saved)).toBe(true)
-    expect(scope.entries.value).toContainEqual({ type: 'file', path: saved })
+    expect(scope.entries.value).not.toContainEqual({ type: 'file', path: saved })
     expect(caller.isInScope(saved)).toBe(false)
     scope.destroy()
     caller.destroy()
