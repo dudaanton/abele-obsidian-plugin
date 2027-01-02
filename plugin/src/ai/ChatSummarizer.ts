@@ -451,9 +451,9 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
   }
 
   async measureContext(
-    options: { systemPrompt?: string; signal?: AbortSignal } = {}
+    options: { systemPrompt?: string; signal?: AbortSignal } = {},
+    messages = this.host.messagesForModel()
   ): Promise<{ tokens: number; window: number | undefined; estimated: boolean }> {
-    const messages = this.host.messagesForModel()
     // A correction may be projected after the unread tail. Only a real model reply
     // defines which user input and tool results have already reached the model.
     const lastAssistant = messages.findLastIndex(
@@ -477,6 +477,23 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           estimateTokens(JSON.stringify(this.host.toolDefs()))
     options.signal?.throwIfAborted()
     return { tokens, window: this.host.activeModel()?.contextWindow, estimated: usage <= 0 }
+  }
+
+  async noticeBaseline(
+    context: Message[],
+    options: { systemPrompt?: string; signal?: AbortSignal }
+  ): Promise<number | undefined> {
+    const notice = context.findLast(
+      (message) => message.role === 'system' && message.compactionNotice !== undefined
+    )
+    if (notice?.role === 'system') return notice.compactionNotice
+    const marker = context.find(
+      (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+    )
+    if (!marker?.chatMessageId) return
+    // The marker owns the retained copies. Records appended on later bubbles represent growth.
+    const retained = context.filter((message) => message.chatMessageId === marker.chatMessageId)
+    return (await this.measureContext(options, retained)).tokens
   }
 
   latestOwner(messages: Message[]): number {

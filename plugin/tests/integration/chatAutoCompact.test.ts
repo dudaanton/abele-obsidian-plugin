@@ -573,6 +573,26 @@ describe('automatic compaction inside a tool loop', () => {
     })
   })
 
+  it('does not immediately notify when manual compaction retains context above the threshold', async () => {
+    usage = 50
+    AbeleConfig.getInstance().ai.providers[0].models[0].contextWindow = 2000
+    AbeleConfig.getInstance().ai.agents[0].compactAtTokens = 700
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    await session.addUserNote('sample '.repeat(760))
+    await session.compact()
+    expect(helpers).toHaveLength(1)
+    await session.sendMessage('Inspect the retained sample')
+    expect(requests[0][0]).toMatchObject({
+      role: 'system',
+      content: expect.stringContaining(ChatSummarizer.COMPACT_MARKER),
+    })
+    expect(
+      requests[0].some(
+        (message) => message.role === 'system' && message.compactionNotice !== undefined
+      )
+    ).toBe(false)
+  })
+
   it('adds a proactive notice to the next provider request without another owner turn', async () => {
     usage = 780
     const tools = session.getTools()

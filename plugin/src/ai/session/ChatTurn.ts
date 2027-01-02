@@ -767,18 +767,18 @@ export class ChatTurn {
             return this.transcript.getMessagesForModel()
           }
           const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)
-          const baseline = context.findLast(
-            (message) =>
-              message.role === 'system' &&
-              (message.compactionNotice !== undefined || message.compactionOutcome !== undefined)
-          )
           const priorTokens =
-            baseline?.role === 'system'
-              ? (baseline.compactionNotice ?? baseline.compactionOutcome?.tokens)
+            tokens >= threshold
+              ? await this.host.summarizer.noticeBaseline(context, options)
               : undefined
           if (
             tokens >= threshold &&
-            (priorTokens === undefined || tokens >= priorTokens + 50_000)
+            (priorTokens === undefined ||
+              priorTokens < threshold ||
+              tokens >= priorTokens + 50_000) &&
+            !controller.signal.aborted &&
+            !this.host.destroyed &&
+            generation === this.host.generation
           ) {
             appendSystem({
               role: 'system',
