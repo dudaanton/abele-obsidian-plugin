@@ -156,15 +156,23 @@ but does not expand or replace any grant. An empty access set is still visible f
 ## Delegation
 
 An agent can hand a self-contained piece of work to another agent with the `delegate` tool. The
-sub-run has its own agent and conversation, but never more access than its parent: its scope
-is the intersection (an empty target scope inherits), permissions and tool modes take the
+sub-run has its own agent and conversation. For existing files, its scope is the intersection
+of the target scope and the parent's captured access. An empty target scope inherits.
+Permissions and tool modes take the
 stricter value captured at the start of the branch, and GitHub connection rights and skill
 selection are bounded too. Changing the executor's settings while a branch runs does not
 raise that branch's captured permission mode. Scope snapshots keep the granted entries fixed,
-but refresh their file inventory: a file the branch creates inside an allowed folder remains
-readable and editable; creating a file outside the parent grants no extra read access. Only its
-result comes back. `maxDelegateDepth` counts from the root; the narrowest chain limit wins,
-and 0 forbids delegation. Hard limits are 3 levels, 20 items per call and 50 branch runs per
+and refresh their file inventory as the vault changes.
+
+A tool that successfully creates a new vault file gives the creating run access to that file,
+even outside the parent's scope. The access follows a rename and expires on deletion. A nested
+run's ceiling includes the direct caller's live grants at dispatch. Overwrites and paths named
+in a result confer no access. The caller still needs its own access to read a returned file.
+Chat logs and `.abcomment` files remain excluded. These grants live with the running chat.
+Saved vault runs reopen as read-only transcripts.
+
+`maxDelegateDepth` counts from the root and the narrowest chain limit wins.
+A limit of 0 forbids delegation. Hard limits are 3 levels, 20 items per call and 50 branch runs per
 root conversation while it is open, shared across concurrent and nested calls.
 
 Delegate when the work is genuinely separate — a long search, a second opinion, a job needing
