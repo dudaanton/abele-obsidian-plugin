@@ -99,6 +99,7 @@ import { ScriptRuns } from '@/scripting/ScriptRuns'
 import { AutomationService } from '@/automations/AutomationService'
 import { ScriptViewService } from '@/scripting/view/ScriptViewService'
 import { createScreenshotTool } from '@/ai/tools/ScreenshotTool'
+import { captureScreenshotClone } from '@/ai/tools/screenshotClone'
 import slideImageRenderer from 'dom-to-image-more'
 import { createGeocodeTool, createPlacesTool, createRouteTool } from '@/ai/tools/GeoTools'
 import { createGithubTools } from '@/ai/tools/github'
@@ -425,6 +426,7 @@ interface AbeleTestApi {
   AutomationService: typeof AutomationService
   /** The agent's `screenshot` tool, so a test can take the picture it would take. */
   createScreenshotTool: typeof createScreenshotTool
+  captureScreenshotClone: typeof captureScreenshotClone
   /** The map tools, so a check can run the real request the agent would send. */
   createGeocodeTool: typeof createGeocodeTool
   createPlacesTool: typeof createPlacesTool
@@ -1135,6 +1137,7 @@ export function exposeTestApi(plugin: Plugin): void {
     ScriptRuns,
     AutomationService,
     createScreenshotTool,
+    captureScreenshotClone,
     createGeocodeTool,
     createPlacesTool,
     createRouteTool,

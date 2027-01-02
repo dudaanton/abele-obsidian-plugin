@@ -1,3 +1,5 @@
+import { TFile } from 'obsidian'
+
 import { scopedVaultWrites } from '@/automations/scopedVaultWrites'
 import { ScopeResolver } from '@/ai/ScopeResolver'
 /**
@@ -207,4 +209,88 @@ describe('screenshot of a script view', () => {
 
     expect(scope).not.toHaveBeenCalled()
   })
+})
+
+it('captures only the visible file box through the shared capturer', async () => {
+  const app = GlobalStore.getInstance().app
+  const path = 'Sample.md'
+  const file = await app.vault.create(path, 'Sample')
+  expect(file).toBeInstanceOf(TFile)
+  const { content } = leaf({ left: 100, top: 50, right: 900, bottom: 700 })
+  app.workspace.iterateAllLeaves = (visit) => {
+    visit({ view: { file, containerEl: content } } as never)
+  }
+
+  ScopeResolver.getInstance().addFile(path)
+  await createScreenshotTool(capture).execute('file', { path })
+  expect(shots).toEqual([{ el: content, rect: { x: 100, y: 50, width: 700, height: 550 } }])
+})
+
+it.each(['success', 'error', 'abort'])('restores a hidden tab after %s', async (outcome) => {
+  const app = GlobalStore.getInstance().app
+  const path = 'Sample hidden.md'
+  const file = await app.vault.create(path, 'Sample')
+  ScopeResolver.getInstance().addFile(path)
+  const previous = leaf({ left: 0, top: 0, right: 400, bottom: 300 })
+  const hidden = leaf(null)
+  const root = {}
+  const parent = {}
+  const oldTab = { parent, view: { containerEl: previous.content } }
+  const target = { parent, getRoot: () => root, view: { file, containerEl: hidden.content } }
+  const box = previous.content.getBoundingClientRect
+  let active: unknown = oldTab
+  hidden.content.getBoundingClientRect = () => active === target ? box() : new DOMRect()
+  app.workspace.activeLeaf = oldTab as never
+  app.workspace.iterateAllLeaves = (visit) => {
+    visit(oldTab as never)
+    visit(target as never)
+  }
+  app.workspace.revealLeaf = vi.fn(async () => {})
+  app.workspace.setActiveLeaf = vi.fn((tab) => { active = tab })
+  previous.el.tabIndex = 0
+  previous.el.focus()
+
+  const controller = new AbortController()
+  const tool = createScreenshotTool(async (el) => {
+    expect(active).toBe(target)
+    expect(el).toBe(hidden.content)
+    if (outcome === 'error') throw new Error('Sample capture failure')
+    if (outcome === 'abort') {
+      controller.abort(new Error('Sample cancellation'))
+      return new Promise(() => {})
+    }
+    return 'data:image/png;base64,AAAA'
+  })
+  const result = tool.execute('hidden', { path }, controller.signal)
+  if (outcome === 'success') await result
+  else await expect(result).rejects.toThrow(outcome === 'abort' ? 'Sample cancellation' : 'Sample capture failure')
+  expect(active).toBe(oldTab)
+  expect(document.activeElement).toBe(previous.el)
+})
+
+it('bounds image loading and skips the wait once the image is complete', async () => {
+  const view = new View({ title: 'Preview' }, host, { script: 'Preview', params: {} })
+  const { content, el } = leaf({ left: 0, top: 0, right: 400, bottom: 300 })
+  const image = document.createElement('img')
+  image.getBoundingClientRect = () => new DOMRect(10, 10, 20, 20)
+  image.style.visibility = 'visible'
+  Object.defineProperty(image, 'complete', { value: false, configurable: true })
+  el.append(image)
+  GlobalStore.getInstance().scriptViews.value = [tab({ view, el })]
+
+  vi.useFakeTimers()
+  try {
+    const tool = createScreenshotTool(capture)
+    const pending = tool.execute('image', { view: 'Preview' })
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(shots).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    await pending
+    expect(shots[0].el).toBe(content)
+    Object.defineProperty(image, 'complete', { value: true })
+    await tool.execute('loaded', { view: 'Preview' })
+    expect(shots).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })

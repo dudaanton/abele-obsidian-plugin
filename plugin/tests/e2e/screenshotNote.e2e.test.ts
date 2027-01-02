@@ -1,0 +1,301 @@
+import { createServer } from 'node:http'
+import { describe, expect, it } from 'vitest'
+import {
+  enterPhone,
+  evalLong,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { shotDir } from './helpers/shots'
+import { onPhone } from './helpers/target'
+
+const shots = shotDir('abele-note-screenshot')
+
+function solidBitmap(red: number, green: number, blue: number) {
+  const size = 48
+  const image = Buffer.alloc(54 + size * size * 3)
+  image.write('BM')
+  image.writeUInt32LE(image.length, 2)
+  image.writeUInt32LE(54, 10)
+  image.writeUInt32LE(40, 14)
+  image.writeInt32LE(size, 18)
+  image.writeInt32LE(size, 22)
+  image.writeUInt16LE(1, 26)
+  image.writeUInt16LE(24, 28)
+  image.fill(Buffer.from([blue, green, red]), 54)
+  return image
+}
+
+async function verify(fallback: boolean) {
+  const cover = [26, 160, 96]
+  const gallery = [221, 100, 34]
+  const server = createServer((request, response) => {
+    const color = request.url === '/cover.bmp' ? cover : gallery
+    response.writeHead(200, { 'Content-Type': 'image/bmp' })
+    response.end(solidBitmap(color[0], color[1], color[2]))
+  })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing fixture address')
+    const base = 'http://127.0.0.1:' + address.port
+    const path = 'Sample mosaic capture.md'
+    const note = [
+      '---',
+      'cover: ' + base + '/cover.bmp',
+      'screenshot-groups:',
+      '  - "[[Sample Arboretum|Arboretum]]"',
+      'description: ' + 'An illustrated inventory of sample tiles. '.repeat(5),
+      '---',
+      '',
+      ...Array.from({ length: 28 }, (_, i) => 'Sample inventory entry ' + (i + 1) + '.\n'),
+      '::abele-gallery::',
+      '![](' + base + '/gallery.bmp)',
+      '',
+    ].join('\n')
+    const result = JSON.parse(
+      await evalLong(
+        '(async () => {' +
+          SCRIPT +
+          '\nreturn run(' +
+          JSON.stringify({ fallback, path, note, shots, cover, gallery }) +
+          ')\n})()'
+      )
+    )
+    expect(result.error).toBeUndefined()
+    expect(result.top.color).toBeGreaterThan(30)
+    expect(result.scrolled.color).toBeGreaterThan(30)
+    expect(result.top.missingInk).toBeLessThan(12)
+    expect(result.top.clampMismatch).toBeLessThan(0.12)
+    expect(result.top.edgeMismatch).toBeLessThan(0.15)
+    expect(result.scrolled.scroll).toBeGreaterThan(0)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
+function browserScript() {
+  async function run(options: any) {
+    const host = window as any
+    const app = host.app
+    const api = host.__abeleTest
+    const cfg = api.AbeleConfig.getInstance()
+    const widgets = cfg.propertyWidgets
+    const groups = cfg.groupProperties
+    const properties = app.vault.getConfig('propertiesInDocument')
+    const previousLeaf = app.workspace.activeLeaf
+    const fs = host.require('fs')
+    const remote = host.require('@electron/remote')
+    const file = await app.vault.create(options.path, options.note)
+    let tab: any
+    const attachments = new Set<any>()
+    try {
+      cfg.propertyWidgets = true
+      cfg.groupProperties = [...(groups ?? []), 'screenshot-groups']
+      app.vault.setConfig('propertiesInDocument', 'visible')
+      await cfg.saveSettings()
+      // Kept in the emitted scope alongside this function.
+      tab = createTab(app.workspace)
+      await tab.setViewState({
+        type: 'markdown',
+        state: { file: file.path, mode: 'preview' },
+        active: true,
+      })
+      await app.workspace.revealLeaf(tab)
+      const root = tab.view.containerEl as HTMLElement
+      const scope = new api.ScopeResolver()
+      scope.addFile(file.path)
+      const tool = api.createScreenshotTool(
+        options.fallback ? api.captureScreenshotClone : undefined
+      )
+      async function need<T>(find: () => T | undefined): Promise<T> {
+        const until = Date.now() + 10000
+        while (Date.now() < until) {
+          const found = find()
+          if (found) return found
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        throw new Error('Screenshot fixture did not render')
+      }
+      const loaded = (selector: string) =>
+        need(() =>
+          Array.from(root.querySelectorAll<HTMLImageElement>(selector)).find(
+            (img) => img.complete && img.naturalWidth > 0
+          )
+        )
+      const scroller = await need(
+        () => root.querySelector<HTMLElement>('.markdown-preview-view') ?? undefined
+      )
+      const cover = await loaded('[data-property-key="cover"] img')
+      const pill = await need(
+        () =>
+          root.querySelector<HTMLElement>(
+            '[data-property-key="screenshot-groups"] .multi-select-pill-content'
+          ) ?? undefined
+      )
+      const metadata = await need(
+        () => root.querySelector<HTMLElement>('.metadata-container') ?? undefined
+      )
+      const description = document.createElement('p')
+      description.textContent =
+        'A sample mosaic assembled from small glazed tiles of different shapes.'
+      Object.assign(description.style, {
+        display: '-webkit-box',
+        webkitBoxOrient: 'vertical',
+        webkitLineClamp: '1',
+        width: '160.5px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+      })
+      metadata.after(description)
+      fs.mkdirSync(options.shots, { recursive: true })
+
+      async function sample(name: string, image: HTMLElement, color: number[], inspect: boolean) {
+        const bounds = root.getBoundingClientRect()
+        const rect = {
+          x: Math.round(Math.max(0, bounds.left)),
+          y: Math.round(Math.max(0, bounds.top)),
+          width: Math.round(Math.min(innerWidth, bounds.right) - Math.max(0, bounds.left)),
+          height: Math.round(Math.min(innerHeight, bounds.bottom) - Math.max(0, bounds.top)),
+        }
+        const prefix = options.shots + '/' + (options.fallback ? 'phone-clone-' : 'desktop-') + name
+        const reference = inspect
+          ? (await remote.getCurrentWebContents().capturePage(rect)).toDataURL()
+          : ''
+        const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
+        const saved = result.content[0].text
+          .replace(/^Screenshot saved: /, '')
+          .split(' (visible area')[0]
+        const attachment = app.vault.getAbstractFileByPath(saved)
+        if (attachment) attachments.add(attachment)
+        const png = result.injectMessages[0].content[1].image_url.url
+        fs.writeFileSync(prefix + '.png', host.Buffer.from(png.split(',')[1], 'base64'))
+        async function pixels(url: string) {
+          const img = new Image()
+          img.src = url
+          await img.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = rect.width
+          canvas.height = rect.height
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(img, 0, 0, rect.width, rect.height)
+          return ctx.getImageData(0, 0, rect.width, rect.height).data
+        }
+        const actual = await pixels(png)
+        function scan(
+          box: DOMRect | { left: number; right: number; top: number; bottom: number },
+          test: (offset: number) => boolean
+        ) {
+          let count = 0
+          let total = 0
+          for (
+            let y = Math.max(0, Math.ceil(box.top - rect.y));
+            y < Math.min(rect.height, box.bottom - rect.y);
+            y++
+          ) {
+            for (
+              let x = Math.max(0, Math.ceil(box.left - rect.x));
+              x < Math.min(rect.width, box.right - rect.x);
+              x++
+            ) {
+              total++
+              if (test((y * rect.width + x) * 4)) count++
+            }
+          }
+          return { count, total }
+        }
+        const colored = scan(image.getBoundingClientRect(), (i) =>
+          color.every((channel, c) => Math.abs(actual[i + c] - channel) <= 5)
+        )
+        let missingInk = 0
+        let edgeMismatch = 0
+        let clampMismatch = 0
+        if (reference) {
+          fs.writeFileSync(
+            prefix + '-reference.png',
+            host.Buffer.from(reference.split(',')[1], 'base64')
+          )
+          const expected = await pixels(reference)
+          const differs = (i: number) =>
+            [0, 1, 2].some((c) => Math.abs(actual[i + c] - expected[i + c]) > 75)
+          const clamp = scan(description.getBoundingClientRect(), differs)
+          clampMismatch = clamp.total ? clamp.count / clamp.total : 1
+          const range = document.createRange()
+          range.selectNodeContents(pill)
+          const glyphs = range.getBoundingClientRect()
+          missingInk = scan({ ...glyphs.toJSON(), left: glyphs.right - 7 }, differs).count
+          for (const element of [
+            metadata,
+            ...metadata.querySelectorAll('.metadata-property'),
+            pill,
+          ]) {
+            if (getComputedStyle(element).borderTopWidth !== '0px') continue
+            const box = element.getBoundingClientRect()
+            const edge = scan({ ...box.toJSON(), bottom: box.top + 2 }, differs)
+            if (edge.total) edgeMismatch = Math.max(edgeMismatch, edge.count / edge.total)
+          }
+        }
+        return {
+          color: colored.count,
+          missingInk,
+          edgeMismatch,
+          clampMismatch,
+          scroll: scroller.scrollTop,
+        }
+      }
+
+      const top = await sample('top', cover, options.cover, true)
+      scroller.scrollTop = scroller.scrollHeight
+      const gallery = await need(
+        () => root.querySelector<HTMLElement>('.abele-gallery') ?? undefined
+      )
+      gallery.scrollIntoView({ block: 'center' })
+      const galleryImage = await loaded('.abele-gallery img')
+      const scrolled = await sample('scrolled', galleryImage, options.gallery, false)
+      return { top, scrolled }
+    } catch (error) {
+      return { error: String(error) }
+    } finally {
+      tab?.detach()
+      if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+      for (const attachment of attachments) await app.vault.delete(attachment, true)
+      await app.vault.delete(file, true)
+      cfg.propertyWidgets = widgets
+      cfg.groupProperties = groups
+      app.vault.setConfig('propertiesInDocument', properties)
+      await cfg.saveSettings()
+    }
+  }
+  return run
+}
+
+const SCRIPT =
+  'const createTab = ' +
+  createFixtureTab.toString() +
+  '\nconst run = (' +
+  browserScript.toString() +
+  ')()'
+
+declare const createTab: (workspace: any) => any
+
+describe.skipIf(onPhone() || !isObsidianRunning() || !hasTestApi())(
+  'visible note screenshot',
+  () => {
+    it('uses native pixels at the top and after scrolling', () => verify(false), 180_000)
+
+    it('preserves visible content with the phone-sized clone fallback', async () => {
+      try {
+        await enterPhone(390, 844)
+        await verify(true)
+      } finally {
+        await reloadApp('app.emulateMobile(false)')
+      }
+    }, 240_000)
+  }
+)

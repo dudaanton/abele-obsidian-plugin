@@ -4,6 +4,9 @@ declare module 'dom-to-image-more' {
     height?: number
     style?: Partial<CSSStyleDeclaration>
     quality?: number
+    copyDefaultStyles?: boolean
+    imagePlaceholder?: string
+    adjustClonedNode?: (original: Node, clone: Node, after: boolean) => void
     bgcolor?: string
     filter?: (node: Node) => boolean
     onclone?: (clone: HTMLElement) => void | Promise<void>

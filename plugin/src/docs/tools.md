@@ -57,10 +57,11 @@ easy to get wrong. Which of these an agent actually has depends on its own tool 
   log** in the chat's header menu; approving a file tool is not approval for a full export.
 - `workspace` says what is open right now; `open` puts a file in front of the person.
 - `screenshot` and `inspect_view` take either a `path` (a note) or a `view` (a script view, by
-  its tab title or script name). A view is photographed as it is on screen: the visible part
-  only, at the person's scroll position, and never a tab that is not showing — the person
-  decides what the agent gets to see. Every screenshot is saved to the attachments folder and
-  shown in the chat under the tool call, so the person sees the same picture the agent did.
+  its tab title or script name). For ordinary notes and script views, screenshots capture
+  only the area on screen at the current scroll position. Ask the person to scroll more
+  into view if needed. A file screenshot can briefly show an existing tab or open the file
+  if needed. A script view must already be showing. Bring a collapsed sidebar into view
+  before capturing it. The picture is saved to attachments and shown under the tool call.
 - `mv`, and `replace` with a `move`, create missing destination parent folders and keep the moved
   file in this chat's scope. A destination that is taken is refused before anything is changed.
 - `rm` moves to trash rather than destroying, including scoped hidden files not indexed by the host.

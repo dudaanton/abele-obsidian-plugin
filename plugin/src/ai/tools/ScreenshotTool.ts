@@ -5,7 +5,8 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import type { ScopeResolver } from '../ScopeResolver'
 import { appOf, scopeOf } from '../toolContext'
 import { TFile } from 'obsidian'
-import domtoimage from 'dom-to-image-more'
+import { captureScreenshotClone } from './screenshotClone'
+import { abortable, waitForImages } from './screenshotWait'
 import { findScriptView } from './scriptViewLookup'
 import { saveImageToVault } from './imageUtils'
 import dayjs from 'dayjs'
@@ -44,6 +45,7 @@ export interface VisibleRect {
 export function visibleRect(el: HTMLElement): VisibleRect | null {
   if (!el.isConnected) return null
   const win = el.ownerDocument.defaultView ?? window
+  if (win.getComputedStyle(el).visibility === 'hidden') return null
   const r = el.getBoundingClientRect()
   const x = Math.max(r.left, 0)
   const y = Math.max(r.top, 0)
@@ -59,39 +61,41 @@ export function visibleRect(el: HTMLElement): VisibleRect | null {
 }
 
 /** Makes a PNG data URL of `rect`, which is the visible part of `el`. */
-export type Capturer = (el: HTMLElement, rect: VisibleRect) => Promise<string>
+export type Capturer = (el: HTMLElement, rect: VisibleRect, signal?: AbortSignal) => Promise<string>
+
+interface WebContents {
+  id?: number
+  capturePage(rect: VisibleRect): Promise<{ toDataURL(): string }>
+}
 
 interface RemoteLike {
-  getCurrentWebContents(): {
-    capturePage(rect: VisibleRect): Promise<{ toDataURL(): string }>
-  }
+  getCurrentWebContents(): WebContents
 }
 
-/**
- * Electron's own capture of the window, when this is the main window on the desktop: the
- * pixels as drawn, scroll position and all. `dom-to-image` draws from a clone of the DOM,
- * which starts every scroller at the top, so it is only the fallback — a popout window (its
- * web contents are not the current ones) and the phone.
- */
-export const captureVisible: Capturer = async (el, rect) => {
+export const captureVisible: Capturer = async (el, rect, signal) => {
   const win = el.ownerDocument.defaultView
   if (!win) throw new Error('Screenshot window is unavailable')
-  await waitForPaint(win)
-  const remote = electronRemote()
-  if (remote && el.ownerDocument === document) {
-    const image = await remote.getCurrentWebContents().capturePage(rect)
+  await waitForPaint(win, signal)
+  const contents = electronRemote(win)?.getCurrentWebContents()
+  const mainContents = win === window ? undefined : electronRemote(window)?.getCurrentWebContents()
+  // A popout can inherit the main window's require. Verify the renderer before capturing.
+  if (
+    contents &&
+    (win === window || (contents.id !== undefined && contents.id !== mainContents?.id))
+  ) {
+    const image = await abortable(contents.capturePage(rect), signal)
     return image.toDataURL()
   }
-  return domtoimage.toPng(el, { width: rect.width, height: rect.height })
+  return captureScreenshotClone(el, rect, signal)
 }
 
-function electronRemote(): RemoteLike | null {
+function electronRemote(win: Window): RemoteLike | null {
   try {
-    const req = (window as unknown as { require?: (name: string) => unknown }).require
+    // Require from the element's renderer so a popout uses its own web contents.
+    const req = (win as Window & { require?: (name: string) => unknown }).require
     const electron = req?.('electron') as { remote?: RemoteLike } | undefined
-    return electron?.remote && typeof electron.remote.getCurrentWebContents === 'function'
-      ? electron.remote
-      : null
+    const remote = electron?.remote ?? (req?.('@electron/remote') as RemoteLike | undefined)
+    return typeof remote?.getCurrentWebContents === 'function' ? remote : null
   } catch {
     return null
   }
@@ -139,7 +143,7 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
     name: 'screenshot',
     label: 'Screenshot',
     description:
-      'Take a screenshot of a file open in Obsidian, or of a script view. With path: if the file is already open, captures its current view without reloading; if not, opens it in a new tab first. With view (a tab title or script name): captures the part of that view that is on screen right now, as the person sees it — the visible area only, at their scroll position; a tab that is not showing cannot be captured. The picture is saved to the attachments folder and shown in the chat, so the person sees what you saw. Use this to visually inspect layout, content, or rendering. With path and slide (one-based), renders that complete presentation slide at its logical canvas size without opening or moving a tab. Steps are fully revealed; scripts and HTML are nonexecuting placeholders and other plugins’ executable blocks are inert. Uses the current theme. Pair with deck_check to measure fit.',
+      'Take a screenshot of a file open in Obsidian, or of a script view. With path: shows the file tab or opens it if needed. With view (a tab title or script name): the view must already be showing. Both capture only the area on screen at the current scroll position. Ask the person to scroll more into view if needed. The picture is saved to the attachments folder and shown in the chat, so the person sees what you saw. Use this to visually inspect layout, content, or rendering. With path and slide (one-based), renders that complete presentation slide at its logical canvas size without opening or moving a tab. Steps are fully revealed; scripts and HTML are nonexecuting placeholders and other plugins’ executable blocks are inert. Uses the current theme. Pair with deck_check to measure fit.',
     parameters: {
       type: 'object',
       properties: {
@@ -190,7 +194,7 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
         // The leaf's content, not the teleport target: that is the box the person sees, with
         // the error strip and the padding the view sits in.
         const box = (m: { el: HTMLElement | null }) =>
-          (m.el?.closest('.view-content') ?? m.el) as HTMLElement | null
+          m.el?.closest<HTMLElement>('.view-content') ?? m.el
         // Two tabs of one script — one restored and hidden, one just opened — share a title;
         // the one on screen is the one meant.
         const { view, model } = findScriptView(viewName, (m) => {
@@ -199,13 +203,16 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
         })
         const el = box(model)
         if (!el) throw new Error(`View "${view.title}" has no element yet; it is still starting.`)
-        const rect = visibleRect(el)
+        let rect = visibleRect(el)
         if (!rect) {
           throw new Error(
             `View "${view.title}" is not on screen — its tab is behind another, or its pane is collapsed. Only what is visible can be captured; ask the person to bring it into view.`
           )
         }
-        const dataUrl = await capture(el, rect)
+        await waitForImages(el, rect, signal)
+        rect = visibleRect(el)
+        if (!rect) throw new Error('The tab moved off screen while waiting for pictures.')
+        const dataUrl = await abortable(capture(el, rect, signal), signal)
         return picture(
           `[Screenshot: view "${view.title}" — the visible part of the tab, ${rect.width}×${rect.height}]`,
           shotName(view.title),
@@ -226,34 +233,82 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${path}`)
 
-      let targetLeaf = findLeafByFile(path)
-
-      if (!targetLeaf) {
-        targetLeaf = workspaceTab(app.workspace)
-        await targetLeaf.openFile(file)
-        // Brief delay to let the view render
-        await new Promise((r) => window.setTimeout(r, 500))
-      }
-
-      const el = targetLeaf.view.containerEl
-      if (!el) throw new Error('Leaf has no container element')
-
-      const dataUrl = await domtoimage.toPng(el, {
-        width: el.scrollWidth,
-        height: el.scrollHeight,
-        style: {
-          overflow: 'visible',
-        },
+      signal?.throwIfAborted()
+      const workspace = app.workspace
+      let targetLeaf: WorkspaceLeaf | undefined
+      let shown: WorkspaceLeaf | undefined
+      workspace.iterateAllLeaves((leaf) => {
+        if ((leaf.view as { file?: TFile }).file?.path !== path) return
+        targetLeaf ??= leaf
+        if (visibleRect(leaf.view.containerEl)) shown ??= leaf
       })
+      targetLeaf = shown ?? targetLeaf
 
-      return picture(
-        `[Screenshot: ${path}]`,
-        shotName(file.basename),
-        dataUrl,
-        scopeOf(ctx),
-        appOf(ctx),
-        signal
-      )
+      const previousActive = workspace.activeLeaf
+      let previousTab: WorkspaceLeaf | undefined
+      let previousFocus: HTMLElement | null = null
+      try {
+        if (!targetLeaf) {
+          targetLeaf = workspaceTab(workspace)
+          await abortable(targetLeaf.openFile(file), signal)
+          workspace.setActiveLeaf(targetLeaf, { focus: true })
+          await waitForPaint(
+            targetLeaf.view.containerEl.ownerDocument.defaultView ?? window,
+            signal
+          )
+        } else if (!shown) {
+          const root = targetLeaf.getRoot()
+          if (
+            (root === workspace.leftSplit && workspace.leftSplit.collapsed) ||
+            (root === workspace.rightSplit && workspace.rightSplit.collapsed)
+          ) {
+            throw new Error('File is not on screen. Bring its sidebar tab into view to capture it.')
+          }
+          const target = targetLeaf
+          workspace.iterateAllLeaves((leaf) => {
+            if (leaf.parent === target.parent && visibleRect(leaf.view.containerEl))
+              previousTab = leaf
+          })
+          if (!previousTab)
+            throw new Error('File is not on screen. Bring its tab into view to capture it.')
+          const doc = previousActive?.view.containerEl.ownerDocument ?? document
+          previousFocus = doc.activeElement as HTMLElement | null
+          await abortable(workspace.revealLeaf(targetLeaf), signal)
+          workspace.setActiveLeaf(targetLeaf, { focus: false })
+          await waitForPaint(
+            targetLeaf.view.containerEl.ownerDocument.defaultView ?? window,
+            signal
+          )
+        }
+
+        const el = targetLeaf.view.containerEl
+        let rect = visibleRect(el)
+        if (!rect) throw new Error('File is not on screen. Bring its tab into view to capture it.')
+        await waitForImages(el, rect, signal)
+        rect = visibleRect(el)
+        if (!rect) throw new Error('The tab moved off screen while waiting for pictures.')
+        const dataUrl = await abortable(capture(el, rect, signal), signal)
+        const label = `[Screenshot: ${path}, visible area at current scroll position, ${rect.width}×${rect.height}]`
+        const result = await picture(
+          label,
+          shotName(file.basename),
+          dataUrl,
+          scopeOf(ctx),
+          appOf(ctx),
+          signal
+        )
+        result.content[0].text += ' (visible area at current scroll position)'
+        return result
+      } finally {
+        if (previousTab) {
+          await workspace.revealLeaf(previousTab)
+          workspace.setActiveLeaf(previousTab, { focus: false })
+          if (previousActive && previousActive !== previousTab) {
+            workspace.setActiveLeaf(previousActive, { focus: false })
+          }
+          previousFocus?.focus({ preventScroll: true })
+        }
+      }
     },
   }
 }

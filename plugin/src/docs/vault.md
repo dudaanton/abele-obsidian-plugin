@@ -1068,7 +1068,7 @@ path, not base64 bytes or a temporary system path.
 
 ## Screenshots
 
-Every picture the `screenshot` tool takes — of a note, or of the visible part of a script view —
+Every picture the `screenshot` tool takes — of the visible area of a note or script view, or of a full presentation slide —
 is written to the attachments folder as `Screenshot <what> <YYYY-MM-DD HH-mm-ss>.png`, the
 same folder generated images go to. That is what lets the chat show the picture under the tool
 call, so the person sees what the agent saw. They are ordinary image files: nothing reads them
