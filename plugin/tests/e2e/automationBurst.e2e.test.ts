@@ -246,7 +246,7 @@ try {
     await wait('workload label indexed', () => fm(workloadTask)?.labels?.[0] === label, 5000)
     app.workspace.setActiveLeaf(editorLeaf)
   }
-  const settled = () => !active && !service.engine.queue.length && performance.now() - lastRun >= 1000
+  const settled = () => !active && !service.engine.pendingRuns && performance.now() - lastRun >= 1000
   const phase = async (name, profiling = false) => {
     await wait('quiet hook queue', settled)
     if (profiling) await command('Profiler.enable')
