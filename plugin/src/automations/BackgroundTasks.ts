@@ -173,7 +173,6 @@ export interface WakeBatch {
 }
 
 interface WakeRate {
-  closed?: boolean
   turns: number[]
   paused: boolean
 }

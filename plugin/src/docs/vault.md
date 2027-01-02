@@ -4720,7 +4720,8 @@ automatic wakes. Running commands, scripts, and one-shot requests can finish and
 keep their output. Background work never opens a closed chat. Reopen the chat
 and use Start or Resume to continue. On startup, automatic work resumes only
 for enabled work in chats open on the device. Discussion files also keep their
-background work when their discussion panel is released. If the saved layout
-cannot establish which chats were closed, startup leaves their stored settings
-intact and waits for an open presentation. A close pauses the tasks it finds.
+background work when their discussion panel is released. Startup decides which
+chats are closed after restoring tabs and checking open presentations. If
+restoration fails, startup leaves stored settings intact and waits for an open
+presentation. A close pauses the tasks it finds.
 New work started in the reopened chat can deliver its own wakes.

@@ -97,7 +97,6 @@ export class TabLayout {
     const { app } = GlobalStore.getInstance()
     const layout = TabLayout.read(app)
     if (!layout || layout.tabs.some((tab) => !tab || typeof tab !== 'object')) return null
-    if (layout.tabs.some((tab) => 'chatFilePath' in tab && !tab.chatFilePath)) return null
     return new Set(
       layout.tabs.flatMap((tab) =>
         'chatFilePath' in tab && tab.chatFilePath ? [tab.chatFilePath] : []

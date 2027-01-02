@@ -333,7 +333,7 @@ export function vaultBackgroundCommands(): BackgroundTasks {
 export function startVaultBackgroundCommands(
   app: App,
   ready = () => true,
-  savedOpen?: ReadonlySet<string> | null
+  canReconcile = () => true
 ): () => void {
   const key = 'abele-background-inbox-id'
   let id = app.loadLocalStorage(key) as string | null
@@ -375,24 +375,9 @@ export function startVaultBackgroundCommands(
   // Capture only pre-existing registrations. A new interactive setup must finish
   // registration and script approval before any supervisor can run it.
   const cold = new Set<string>()
-  const restoredClosed = new Map<string, string>()
   const initialize = store
     .update((state) => {
-      const legacyClosed = new Set(
-        [...(state.rates ?? [])].filter(([, rate]) => rate.closed).map(([chat]) => chat)
-      )
-      const pending = new Set(state.inbox.filter((row) => row.pending).map((row) => row.task))
-      for (const chat of legacyClosed) state.rates?.delete(chat)
       for (const [id, task] of state.tasks) {
-        if (
-          legacyClosed.has(task.chat) &&
-          !task.command?.path.endsWith('.abcomment') &&
-          (!task.terminal || pending.has(id))
-        )
-          task.closedPaused = true
-        const path = task.command?.path
-        if (savedOpen && path && !savedOpen.has(path) && !path.endsWith('.abcomment'))
-          restoredClosed.set(task.chat, path)
         if (!task.listener || !task.command) continue
         task.command.stopRequested = !task.listener.autoStart
         task.observedState = task.listener.autoStart ? 'listener_starting' : 'paused'
@@ -431,18 +416,16 @@ export function startVaultBackgroundCommands(
         return
       }
       const service = ChatService.getInstance()
-      if (!reconciled) {
-        if (!savedOpen && (savedOpen === undefined || service.savedBackgroundChatPaths())) {
-          for (const task of await tasks.commands()) {
-            const path = task.command?.path
-            if (path && !service.isBackgroundChatOpen(path)) restoredClosed.set(task.chat, path)
-          }
+      if (!reconciled && canReconcile()) {
+        const closed = new Map<string, string>()
+        for (const task of await tasks.commands()) {
+          const path = task.command?.path
+          if (path && !service.isBackgroundChatOpen(path)) closed.set(task.chat, path)
         }
-        for (const [chat, path] of restoredClosed) {
+        for (const [chat, path] of closed) {
           if (registry !== tasks) return
           if (!service.isBackgroundChatOpen(path)) await pauseChatBackground(chat, path)
         }
-        restoredClosed.clear()
         reconciled = true
       }
       const commands = await tasks.commands()

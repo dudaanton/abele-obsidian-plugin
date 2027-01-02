@@ -569,7 +569,6 @@ it('keeps a closed listener stopped on startup and delivers its saved items afte
   const chat = await session.ensureDelegationParentId()
   await session.saveForRelease()
   await service.closeTab(session.id)
-  const tabs = [...service.tabOrder.value]
   vi.spyOn(ChatSession.prototype, 'getToolMode').mockReturnValue('auto')
   const wake = vi.spyOn(ChatSession.prototype, 'wakeForBackgroundTasks').mockResolvedValue(false)
   const execute = vi.fn(async () => {
@@ -602,28 +601,38 @@ it('keeps a closed listener stopped on startup and delivers its saved items afte
       more: false,
       items: [{ id: 'one', data: 'sample' }],
     })
+    const openFile = await seedChat('Open inbox')
+    const openChat = await (await openSession(openFile)).ensureDelegationParentId()
+    const { command, listener } = (await tasks.commands())[0]
+    await tasks.registerListener(
+      'open',
+      openChat,
+      { ...command!, path: openFile.path },
+      {
+        script: listener!.script,
+        revision: listener!.revision,
+        params: {},
+        device: 'desktop',
+      }
+    )
     stop()
     const app = GlobalStore.getInstance().app
-    app.saveLocalStorage('abele-agent-tabs', { tabs: [{ chatFilePath: null }], activeIndex: 0 })
-    expect(service.savedBackgroundChatPaths()).toBeNull()
-    const swept = vi.spyOn(service, 'releaseIdleListeners')
-    stop = startVaultBackgroundCommands(app, () => true, service.savedBackgroundChatPaths())
-    await vi.waitFor(() => expect(swept).toHaveBeenCalled(), { timeout: 3500 })
-    expect((await vaultBackgroundCommands().commands())[0].listener?.autoStart).toBe(true)
-    expect(execute).not.toHaveBeenCalled()
-    swept.mockRestore()
-    stop()
-    app.saveLocalStorage('abele-agent-tabs', { tabs: [], activeIndex: 0 })
+    app.saveLocalStorage('abele-agent-tabs', {
+      tabs: [{ chatFilePath: null }, { chatFilePath: openFile.path }],
+      activeIndex: 0,
+    })
+    expect(service.savedBackgroundChatPaths()).toEqual(new Set([openFile.path]))
+    let ready = false
+    const noticeCount = Notice.shown.length
+    stop = startVaultBackgroundCommands(app, () => ready)
+    await service.restoreTabs()
+    const tabs = [...service.tabOrder.value]
     const blocked = await service.loadListenerChat(await seedChat('Unwritable inbox'))
     const save = vi.spyOn(blocked!, 'saveForRelease').mockRejectedValue(new Error('File replaced'))
-    stop = startVaultBackgroundCommands(
-      GlobalStore.getInstance().app,
-      () => true,
-      service.savedBackgroundChatPaths()
-    )
+    ready = true
     await vi.waitFor(
       async () => {
-        expect((await vaultBackgroundCommands().commands())[0]).toMatchObject({
+        expect((await vaultBackgroundCommands().commands(chat))[0]).toMatchObject({
           observedState: 'paused',
           pendingCount: 1,
           listener: { autoStart: false, received: '1' },
@@ -631,15 +640,18 @@ it('keeps a closed listener stopped on startup and delivers its saved items afte
       },
       { timeout: 5000 }
     )
+    await vi.waitFor(() => expect(hasRunningListener(openChat)).toBe(true), { timeout: 5000 })
     expect(service.tabOrder.value).toEqual(tabs)
-    expect(execute).not.toHaveBeenCalled()
+    expect(Notice.shown).toHaveLength(noticeCount)
     expect(wake).not.toHaveBeenCalled()
     expect(hasRunningListener(chat)).toBe(false)
     await service.openChatFile(file)
-    expect(execute).not.toHaveBeenCalled()
+    expect(hasRunningListener(chat)).toBe(false)
     await restartListener('sample')
     await vi.waitFor(() => expect(wake).toHaveBeenCalled(), { timeout: 5000 })
-    expect((await vaultBackgroundCommands().commands())[0].observedState).toBe('listener_offline')
+    expect((await vaultBackgroundCommands().commands(chat))[0].observedState).toBe(
+      'listener_offline'
+    )
     expect(save).toHaveBeenCalled()
     const reopened = service.getSessionByFile(file.path)
     expect(blocked?.isDestroyed).toBe(false)

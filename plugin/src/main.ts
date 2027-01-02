@@ -721,16 +721,23 @@ export default class AbelePlugin extends Plugin {
         startupStep('node mailboxes', () => NodeService.getInstance().resumeDelegations())
         // Restore saved presentations without enabling model execution or optional AI tools.
         const chats = ChatService.getInstance()
-        const savedOpen = chats.savedBackgroundChatPaths()
+        let tabsRestored = false
         let tabsReady = false
         this.register(startVaultFileTriggers(this.app, () => tabsReady))
         startupStep('background commands', () =>
-          this.register(startVaultBackgroundCommands(this.app, () => tabsReady, savedOpen))
+          this.register(
+            startVaultBackgroundCommands(
+              this.app,
+              () => tabsReady,
+              () => tabsRestored
+            )
+          )
         )
         void startupStepAsync('chat tabs', async () => {
           try {
             await chats.restoreTabs()
-            if (savedOpen || chats.savedBackgroundChatPaths()) pauseClosedVaultFileWatches()
+            tabsRestored = true
+            pauseClosedVaultFileWatches()
           } finally {
             tabsReady = true
           }
