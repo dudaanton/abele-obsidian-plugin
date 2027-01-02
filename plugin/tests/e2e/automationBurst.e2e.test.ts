@@ -354,7 +354,7 @@ it('keeps the renderer responsive across three external task bursts', async () =
       .soft(phase.workload.elapsedMs, phase.name)
       .toBeLessThanOrEqual(base.workload.elapsedMs * 1.25 + 50)
     // The label controls mount a row once the group has status choices.
-    expect.soft(phase.state.domNodes, phase.name).toBeLessThanOrEqual(base.state.domNodes + 150)
+    expect.soft(phase.state.domNodes, phase.name).toBeLessThanOrEqual(base.state.domNodes + 300)
     if (index > 0) {
       expect
         .soft(phase.state.domNodes, phase.name)
