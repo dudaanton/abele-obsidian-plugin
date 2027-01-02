@@ -246,7 +246,7 @@ try {
     await wait('workload label indexed', () => fm(workloadTask)?.labels?.[0] === label, 5000)
     app.workspace.setActiveLeaf(editorLeaf)
   }
-  const settled = () => !active && performance.now() - lastRun >= 1000
+  const settled = () => !active && !service.engine.queue.length && performance.now() - lastRun >= 1000
   const phase = async (name, profiling = false) => {
     await wait('quiet hook queue', settled)
     if (profiling) await command('Profiler.enable')
@@ -270,9 +270,13 @@ try {
     if (rejected.length) throw new AggregateError(rejected.map(result => result.reason), 'External task writes')
     await wait('external labels indexed', () => notes.every(name => fm(name)?.labels?.[0] === label))
     await wait('automation dispatch settled', settled)
+    const written = () => notes.filter(name => fm(name)?.['sample-hook'] === 'written').length
     bursts.push({ calls, failures, writeMs, settledMs: performance.now() - start,
-      paused: service.engine.paused,
-      written: notes.filter(name => fm(name)?.['sample-hook'] === 'written').length })
+      paused: service.engine.paused.size > 0, written: written() })
+    await wait('all hook writes indexed', () => {
+      bursts[bursts.length - 1].written = written()
+      return bursts[bursts.length - 1].written === notes.length
+    })
     await phase(label, number === 3)
   }
 } catch (error) {
@@ -295,6 +299,7 @@ interface Phase {
   workload: { elapsedMs: number }
   state: {
     domNodes: number
+    heapAfterGc: number | null
     timers: number
     intervals: number
     scriptRuns: number
@@ -309,8 +314,6 @@ interface Burst {
   failures: number
   written: number
 }
-
-let measuredBursts: Burst[] = []
 
 it('keeps the renderer responsive across three external task bursts', async () => {
   const { phases, bursts } = JSON.parse(
@@ -342,14 +345,20 @@ it('keeps the renderer responsive across three external task bursts', async () =
   )
   expect(phases).toHaveLength(4)
   expect(bursts).toHaveLength(3)
-  measuredBursts = bursts
   const [base, ...after] = phases
   for (const phase of after) {
     expect.soft(phase.quiet.busyMs, phase.name).toBeLessThanOrEqual(base.quiet.busyMs * 1.5 + 50)
     expect
       .soft(phase.workload.elapsedMs, phase.name)
-      .toBeLessThanOrEqual(base.workload.elapsedMs * 1.5 + 150)
+      .toBeLessThanOrEqual(base.workload.elapsedMs * 1.25 + 50)
+    // The label controls mount a row once the group has status choices.
     expect.soft(phase.state.domNodes, phase.name).toBeLessThanOrEqual(base.state.domNodes + 100)
+    if (base.state.heapAfterGc !== null) {
+      expect.soft(phase.state.heapAfterGc, phase.name).toBeTypeOf('number')
+      expect
+        .soft(phase.state.heapAfterGc, phase.name)
+        .toBeLessThan(base.state.heapAfterGc + 15_000_000)
+    }
     expect.soft(phase.state.timers, phase.name).toBeLessThanOrEqual(base.state.timers + 2)
     expect.soft(phase.state.intervals, phase.name).toBeLessThanOrEqual(base.state.intervals)
     expect.soft(phase.state.stableMethods, phase.name).toEqual([true, true, true, true])
@@ -363,21 +372,7 @@ it('keeps the renderer responsive across three external task bursts', async () =
   for (const [index, burst] of bursts.entries()) {
     const label = `Burst ${index + 1}`
     expect.soft(burst.failures, label).toBe(0)
-    const writes = burst.calls.filter(
-      (call) => call.name === 'Sample burst writer' && call.changed.includes('labels')
-    )
-    expect.soft(burst.written, label).toBe(new Set(writes.map((call) => call.path)).size)
-  }
-  for (const name of ['Sample burst reader', 'Sample burst writer'])
-    expect(bursts[0].calls.some((call) => call.name === name && call.origin === 'external')).toBe(
-      true
-    )
-}, 175_000)
-
-it.fails('BUG: the automation loop guard pauses legitimate 150-note external bursts', () => {
-  expect(measuredBursts).toHaveLength(3)
-  for (const [index, burst] of measuredBursts.entries()) {
-    const label = `Burst ${index + 1}`
+    expect.soft(burst.paused, label).toBe(false)
     for (const name of ['Sample burst reader', 'Sample burst writer']) {
       const externalPaths = new Set(
         burst.calls
@@ -393,4 +388,4 @@ it.fails('BUG: the automation loop guard pauses legitimate 150-note external bur
     }
     expect.soft(burst.written, label).toBe(150)
   }
-})
+}, 175_000)
