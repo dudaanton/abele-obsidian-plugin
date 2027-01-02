@@ -427,6 +427,117 @@ describe('automatic compaction inside a tool loop', () => {
     })
   })
 
+  it('resumes a saved requested compaction only after its pending approval settles', async () => {
+    vi.mocked(session.save).mockRestore()
+    usage = 780
+    requestCompaction = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    vi.spyOn(session, 'needsApproval').mockImplementation((name) => name === 'sample_tool')
+    await session.sendMessage('Inspect the sample')
+    expect(session.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-two'])
+    expect(helpers).toHaveLength(0)
+    const original = session.allMessages.value.map((message) => message.id)
+    await session.save()
+    const file = session.currentChatFile.value!
+    expect(file).toBeTruthy()
+    await session.load(file)
+    expect(session.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-two'])
+    await session.approveToolCall(undefined, false, 'call-two')
+    expect(helpers).toHaveLength(1)
+    expect(
+      requests[1]
+        .filter((message) => message.role === 'toolResult')
+        .map((message) => message.toolCallId)
+    ).toEqual(['call-one', 'call-two'])
+    expect(
+      requests[1].some(
+        (message) => message.role === 'system' && message.compactionOutcome?.callId === 'call-one'
+      )
+    ).toBe(true)
+    expect(
+      session.allMessages.value.slice(0, original.length).map((message) => message.id)
+    ).toEqual(original)
+
+    await session.save()
+    await session.load(file)
+    await session.sendMessage('Confirm the sample result')
+    expect(helpers).toHaveLength(1)
+    expect(
+      requests
+        .at(-1)
+        ?.some(
+          (message) => message.role === 'system' && message.compactionOutcome?.callId === 'call-one'
+        )
+    ).toBe(true)
+  })
+
+  it('retries a failed compaction write without running another summary', async () => {
+    vi.mocked(session.save).mockRestore()
+    usage = 780
+    requestCompaction = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    const persistence = (
+      session as unknown as {
+        persistence: { writeOrRecover(changed: boolean): Promise<void> }
+      }
+    ).persistence
+    const write = vi.spyOn(persistence, 'writeOrRecover')
+    const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+    let injectedFailure = false
+    vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (...args) {
+      for await (const event of stream.apply(this, args)) {
+        if (
+          event.type === 'done' &&
+          helpers.length === 1 &&
+          requests.length === 1 &&
+          !injectedFailure
+        ) {
+          injectedFailure = true
+          write.mockRejectedValueOnce(new Error('Sample disk write failed'))
+        }
+        yield event
+      }
+    })
+    await session.sendMessage('Inspect the sample')
+    expect(injectedFailure).toBe(true)
+    expect(helpers).toHaveLength(1)
+    expect(requests).toHaveLength(2)
+    await session.save()
+    const file = session.currentChatFile.value!
+    expect(file).toBeTruthy()
+    await session.load(file)
+    expect(session.allMessages.value.filter((message) => message.compactionCounts)).toHaveLength(1)
+    expect(
+      session
+        .messagesForModel()
+        .some(
+          (message) => message.role === 'system' && message.compactionOutcome?.callId === 'call-one'
+        )
+    ).toBe(true)
+  })
+
+  it('continues after a requested summary fails without changing the active history', async () => {
+    usage = 780
+    requestCompaction = true
+    helperError = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(1)
+    expect(requests).toHaveLength(2)
+    expect(session.error.value).toBeNull()
+    expect(
+      requests[1].some(
+        (message) =>
+          message.role === 'system' && message.content.startsWith(ChatSummarizer.COMPACT_MARKER)
+      )
+    ).toBe(false)
+    expect(requests[1].at(-1)).toMatchObject({
+      role: 'system',
+      content: 'Compaction failed. Your previous context is unchanged. Continue working.',
+      compactionOutcome: { callId: 'call-one' },
+    })
+  })
+
   it('adds a proactive notice to the next provider request without another owner turn', async () => {
     usage = 780
     const tools = session.getTools()
