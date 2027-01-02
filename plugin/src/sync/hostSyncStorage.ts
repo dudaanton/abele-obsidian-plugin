@@ -385,7 +385,7 @@ export class HostSyncStorage implements LocalStorage {
    * batch, then flush anything still pending. A durable retry now covers the entire queue. */
   async flushForShutdown(): Promise<void> {
     this.shuttingDown = true
-    window.clearTimeout(this.openingTimer)
+    if (this.openingTimer !== undefined) window.clearTimeout(this.openingTimer)
     await this.openingFlush
     await this.flushOpenings()
     await this.tail
@@ -600,7 +600,7 @@ export class HostSyncStorage implements LocalStorage {
     }
   }
   close(): void {
-    window.clearTimeout(this.openingTimer)
+    if (this.openingTimer !== undefined) window.clearTimeout(this.openingTimer)
     this.closed = true
     if (prepared.get(this.local) === this) prepared.delete(this.local)
     this.channel?.close()

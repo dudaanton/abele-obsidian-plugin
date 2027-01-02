@@ -5105,7 +5105,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.automation.paused": {
-    "englishHash": "047d578d707f1331859598c9566faf069c701edfb546a0e65740bdab922cc2fb",
+    "englishHash": "49ff09db715d51867c3585c84bbb0d4010cc0cd04016c0bb8dfa4c819ab7798b",
     "context": "A rule paused by the automation loop guard, naming the last note",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
