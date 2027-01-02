@@ -386,14 +386,19 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
    * Without provider usage, estimate the text, system prompt and tool definitions instead.
    * Only the loop itself may compact while streaming, between completed tool batches. */
   async autoCompactIfNeeded(
-    options: { atIterationBoundary?: boolean; systemPrompt?: string; signal?: AbortSignal } = {}
+    options: {
+      atIterationBoundary?: boolean
+      systemPrompt?: string
+      signal?: AbortSignal
+      tokens?: number
+    } = {}
   ): Promise<void> {
     try {
       if (this.host.pendingToolCalls.value.length > 0) return
       const model = this.host.activeModel()
       if (!model?.contextWindow) return
       const messages = this.host.messagesForModel()
-      const { tokens } = await this.measureContext(options)
+      const tokens = options.tokens ?? (await this.measureContext(options)).tokens
       if (tokens < model.contextWindow * ChatSummarizer.AUTO_COMPACT_THRESHOLD) return
 
       const retainFrom = this.retainFrom(messages)

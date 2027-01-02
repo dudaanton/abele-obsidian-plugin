@@ -113,6 +113,8 @@ export interface SystemMessage {
   role: 'system'
   /** Immutable per-request context, retained on its branch to keep earlier request bytes. */
   contextSnapshot?: boolean
+  compactionOutcome?: { callId: string; tokens: number }
+  compactionNotice?: number
   content: string
   timestamp: number
   chatMessageId?: string

@@ -1,4 +1,5 @@
 import { type Ref, type ShallowRef, type ComputedRef, ref } from 'vue'
+import { COMPACT_CONTEXT, pendingCompaction } from '../tools/CompactContextTool'
 import type { TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
 import { listenerRefusal } from '@/automations/listenerPermission'
@@ -566,7 +567,9 @@ export class ChatTurn {
           : 'No agent is configured'
         return
       }
-      const tools = this.host.getTools()
+      const getTools = () =>
+        this.host.getTools().filter((tool) => !unattended || tool.name !== COMPACT_CONTEXT)
+      const tools = getTools()
       const reasoningEffort = resolveChatEffort(model, this.host.overrides.value.reasoningEffort)
 
       // Show model indicator when model changes between messages
@@ -606,7 +609,7 @@ export class ChatTurn {
         model,
         systemPrompt,
         tools,
-        getTools: () => this.host.getTools(),
+        getTools,
         hiddenTool: (name) => this.host.hiddenTool(name),
         callIdUsed: (id) => this.host.approvals.callIdUsed(id),
         missingTool: (name) => this.host.missingToolHint(name),
@@ -664,11 +667,9 @@ export class ChatTurn {
           // The loop has completed all calls and their injected messages. Publish them
           // before summarizing, not only when the entire agent turn eventually ends.
           checkpoint(messages)
-          await this.host.summarizer.autoCompactIfNeeded({
-            atIterationBoundary: true,
-            systemPrompt,
-            signal: controller.signal,
-          })
+          const options = { atIterationBoundary: true, systemPrompt, signal: controller.signal }
+          const proactive = getTools().some((tool) => tool.name === COMPACT_CONTEXT)
+          if (!proactive) await this.host.summarizer.autoCompactIfNeeded(options)
           const context = this.transcript.getMessagesForModel()
           const previous = context.findLast((m) => m.role === 'system' && m.contextSnapshot)
           const current = await this.host.chatService.getTurnContext(this.host.chat)
@@ -699,7 +700,94 @@ export class ChatTurn {
             checkpoint(messages)
             context.push(snapshot)
           }
-          return context
+          if (!proactive) return context
+          if (this.host.pendingToolCalls.value.length) return context
+          const { tokens, window } = await this.host.summarizer.measureContext(options)
+          if (
+            controller.signal.aborted ||
+            this.host.destroyed ||
+            generation !== this.host.generation
+          )
+            return context
+          const lastOwner = context.findLastIndex((message) => message.role === 'user')
+          const lastOutcome = context.findLastIndex(
+            (message) => message.role === 'system' && message.compactionOutcome !== undefined
+          )
+          const previousOutcome = context[lastOutcome]
+          const request = pendingCompaction(context)
+          const appendSystem = (record: Message) => {
+            messages.push(record)
+            checkpoint(messages)
+            this.host.markDirty()
+          }
+          if (request) {
+            const throttled =
+              lastOutcome > lastOwner &&
+              previousOutcome?.role === 'system' &&
+              tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
+            const outcome = throttled
+              ? { status: 'insufficient-history' }
+              : await this.host.summarizer.compactRequested(request.keep, controller.signal)
+            if (
+              controller.signal.aborted ||
+              this.host.destroyed ||
+              generation !== this.host.generation
+            )
+              return context
+            const after =
+              outcome.status === 'success'
+                ? (await this.host.summarizer.measureContext(options)).tokens
+                : tokens
+            if (
+              controller.signal.aborted ||
+              this.host.destroyed ||
+              generation !== this.host.generation
+            )
+              return context
+            appendSystem({
+              role: 'system',
+              compactionOutcome: {
+                callId: request.id,
+                tokens: throttled ? previousOutcome.compactionOutcome!.tokens : after,
+              },
+              content:
+                outcome.status === 'success'
+                  ? `Context compacted from approximately ${tokens} to ${after} tokens. Continue your task.`
+                  : outcome.status === 'insufficient-history'
+                    ? 'There is no older completed work to compact. Continue working.'
+                    : 'Compaction failed. Your previous context is unchanged. Continue working.',
+              timestamp: Date.now(),
+              chatMessageId: this.transcript.messages.value.at(-1)?.id,
+            })
+            if (!throttled) return this.transcript.getMessagesForModel()
+          }
+          if (window && tokens >= window * 0.9) {
+            await this.host.summarizer.autoCompactIfNeeded({ ...options, tokens })
+            return this.transcript.getMessagesForModel()
+          }
+          const threshold = window ? Math.min(300_000, Math.floor(window * 0.75)) : 300_000
+          const baseline = context.findLast(
+            (message) =>
+              message.role === 'system' &&
+              (message.compactionNotice !== undefined || message.compactionOutcome !== undefined)
+          )
+          const priorTokens =
+            baseline?.role === 'system'
+              ? (baseline.compactionNotice ?? baseline.compactionOutcome?.tokens)
+              : undefined
+          if (
+            tokens >= threshold &&
+            (priorTokens === undefined || tokens >= priorTokens + 50_000)
+          ) {
+            appendSystem({
+              role: 'system',
+              compactionNotice: tokens,
+              content: `Your context is approximately ${tokens}${window ? ` of ${window}` : ''} tokens full. Before compacting, if you have a place where you normally keep working notes, update it now with what is done, what is running, what comes next, and important decisions. Then call compact_context with one line describing what to preserve. After compaction, continue working on the current task without waiting for the user. Do not stop just because you received this notice.`,
+              timestamp: Date.now(),
+              chatMessageId: this.transcript.messages.value.at(-1)?.id,
+            })
+          }
+          return this.transcript.getMessagesForModel()
         },
         beforeToolCall: async (toolName, _id, args, permissionKey, destinationKey) => {
           // Refused before anyone is asked: approving a write that cannot run wastes a click.

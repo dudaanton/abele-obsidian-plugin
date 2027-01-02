@@ -1,3 +1,4 @@
+import { createCompactContextTool } from '@/ai/tools/CompactContextTool'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -21,6 +22,7 @@ let helperError: boolean
 let stopDuringSummary: boolean
 let extraToolStep: boolean
 let queueCorrection: boolean
+let requestCompaction: boolean
 
 const reply = (content: AssistantMessage['content'], total: number): AssistantMessage => ({
   role: 'assistant',
@@ -145,6 +147,7 @@ beforeEach(() => {
   stopDuringSummary = false
   extraToolStep = false
   queueCorrection = false
+  requestCompaction = false
   // Compaction now preserves the latest owner turn, so provide older work to replace.
   const history = session as unknown as {
     allChatMessages: ChatMessage[]
@@ -184,7 +187,13 @@ beforeEach(() => {
         helpers.push(structuredClone(messages))
         if (stopDuringSummary) session.abort()
         if (helperError) yield { type: 'error', error: 'Sample summary failure' }
-        else yield { type: 'text_delta', delta: 'Continue the sample request.' }
+        else {
+          yield { type: 'text_delta', delta: 'Continue the sample request.' }
+          yield {
+            type: 'done',
+            message: reply([{ type: 'text', text: 'Continue the sample request.' }], 50),
+          }
+        }
         return
       }
       requests.push(structuredClone(messages))
@@ -193,7 +202,14 @@ beforeEach(() => {
       const content: AssistantMessage['content'] =
         requests.length === 1
           ? [
-              { type: 'toolCall', id: 'call-one', name: 'sample_tool', arguments: {} },
+              requestCompaction
+                ? {
+                    type: 'toolCall',
+                    id: 'call-one',
+                    name: 'compact_context',
+                    arguments: { keep: 'Retain the sample checkpoint' },
+                  }
+                : { type: 'toolCall', id: 'call-one', name: 'sample_tool', arguments: {} },
               { type: 'toolCall', id: 'call-two', name: 'sample_tool', arguments: {} },
             ]
           : extraToolStep && requests.length === 2
@@ -394,6 +410,34 @@ describe('automatic compaction inside a tool loop', () => {
     expect(JSON.stringify(helpers[0])).toContain('pending-request')
     expect(requests[0].filter((m) => m.role === 'user').map((m) => m.content)).toEqual([content])
     expect(requests[0].filter((m) => m.role === 'assistant' && m.model === '')).toHaveLength(1)
+  })
+
+  it('compacts a requested batch and continues with paired results and its outcome', async () => {
+    usage = 780
+    requestCompaction = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(1)
+    expect(helpers[0].at(-1)?.content).toContain('Retain the sample checkpoint')
+    expect(requests).toHaveLength(2)
+    expect(requests[1].filter((message) => message.role === 'toolResult')).toHaveLength(2)
+    expect(requests[1].at(-1)).toMatchObject({
+      role: 'system',
+      compactionOutcome: { callId: 'call-one' },
+    })
+  })
+
+  it('adds a proactive notice to the next provider request without another owner turn', async () => {
+    usage = 780
+    const tools = session.getTools()
+    vi.mocked(session.getTools).mockReturnValue([...tools, createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(0)
+    expect(requests).toHaveLength(2)
+    expect(requests[1].at(-1)).toMatchObject({
+      role: 'system',
+      content: expect.stringContaining('Then call compact_context'),
+    })
   })
 
   it.each(['reported usage', 'new tool results', 'missing usage'] as const)(

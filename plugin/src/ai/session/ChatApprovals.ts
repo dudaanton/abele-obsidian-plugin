@@ -1,4 +1,5 @@
 import { toolWebPages } from '../toolWebPage'
+import { COMPACT_CONTEXT } from '../tools/CompactContextTool'
 import {
   type WritableComputedRef,
   type ComputedRef,
@@ -225,7 +226,7 @@ export class ChatApprovals {
   }
 
   needsApproval(toolName: string, args?: Record<string, unknown>, permissionKey?: string): boolean {
-    if (permissionKey === HOST_APPROVAL_KEY) return false
+    if (permissionKey === HOST_APPROVAL_KEY || toolName === COMPACT_CONTEXT) return false
     if (toolName === 'send_message_to_chat' && this.host.letterAuthority(args).length) return true
     return ordinaryNeedsApproval(
       {

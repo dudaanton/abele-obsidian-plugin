@@ -3,6 +3,12 @@
 The tool catalogue, grouped as the settings screen groups it, with the distinctions that are
 easy to get wrong. Which of these an agent actually has depends on its own tool settings.
 
+## Conversation
+
+`compact_context({ keep })` requests a continuation summary after the current tool batch
+settles. Supply one nonempty line of up to 1,000 characters describing what to preserve.
+The chat keeps its original history, and the next model request receives the outcome.
+
 ## Files
 
 `read`, `write`, `create`, `edit`, `replace`, `edit_selection`, `rm`, `mv`, `cp`, `ls`, `find`,

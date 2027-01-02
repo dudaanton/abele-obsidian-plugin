@@ -1408,7 +1408,11 @@ export class ChatSession
       ...retained
         // Corrections are re-projected from the reviewed reply. Copying them under the
         // divider's id would hide their source id and make the next projection duplicate them.
-        .filter((message) => !isReplyCorrection(message))
+        .filter(
+          (message) =>
+            !isReplyCorrection(message) &&
+            (message.role !== 'system' || message.compactionNotice === undefined)
+        )
         .map((message) => ({ ...message, chatMessageId: divider.id }))
     )
   }

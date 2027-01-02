@@ -1,4 +1,5 @@
 import { answersOnlyScripts } from '../scriptAnswers'
+import { COMPACT_CONTEXT, createCompactContextTool } from '../tools/CompactContextTool'
 import type { WritableComputedRef, ComputedRef, ShallowRef, Ref } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { snapshotZipRequest } from '@/archive/vaultZip'
@@ -298,6 +299,8 @@ export class ChatToolset {
     // Every agent can read on in a result it was sent only the start of. Old node names stay
     // callable for an agent that still uses them, but are never offered (`LEGACY_NODE_TOOLS`).
     const hostTools = createHostTools(this.host.chat)
+    if (this.host.kind === 'chat' && !this.host.chat.automaticTurn)
+      hostTools.push(createCompactContextTool())
     const everything = answersOnlyScripts(
       [...withBook, ...hostTools, createReadResultTool(this.host.results)].filter(
         (tool) => !this.host.toolCeiling || this.host.toolCeiling(tool)
@@ -313,7 +316,7 @@ export class ChatToolset {
     }
     // Context tools belong to the passage or the conversation, not to a section. The node tools
     // a scope brings wait in the node section, open from the start (`openToolSections`).
-    const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
+    const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat', COMPACT_CONTEXT])
     for (const tool of hostTools) context.add(tool.name)
     if (manageHttp && (this.openToolSections().includes('web') || this.hasBackgroundScriptTools()))
       context.add(manageHttp.name)
