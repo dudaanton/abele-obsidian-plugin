@@ -603,6 +603,17 @@ it('keeps a closed listener stopped on startup and delivers its saved items afte
       items: [{ id: 'one', data: 'sample' }],
     })
     stop()
+    const app = GlobalStore.getInstance().app
+    app.saveLocalStorage('abele-agent-tabs', { tabs: [{ chatFilePath: null }], activeIndex: 0 })
+    expect(service.savedBackgroundChatPaths()).toBeNull()
+    const swept = vi.spyOn(service, 'releaseIdleListeners')
+    stop = startVaultBackgroundCommands(app, () => true, service.savedBackgroundChatPaths())
+    await vi.waitFor(() => expect(swept).toHaveBeenCalled(), { timeout: 3500 })
+    expect((await vaultBackgroundCommands().commands())[0].listener?.autoStart).toBe(true)
+    expect(execute).not.toHaveBeenCalled()
+    swept.mockRestore()
+    stop()
+    app.saveLocalStorage('abele-agent-tabs', { tabs: [], activeIndex: 0 })
     const blocked = await service.loadListenerChat(await seedChat('Unwritable inbox'))
     const save = vi.spyOn(blocked!, 'saveForRelease').mockRejectedValue(new Error('File replaced'))
     stop = startVaultBackgroundCommands(

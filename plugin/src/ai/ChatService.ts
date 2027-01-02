@@ -593,17 +593,28 @@ export class ChatService {
 
   private readonly closingBackgroundPaths = new Set<string>()
 
-  savedBackgroundChatPaths(): ReadonlySet<string> {
+  savedBackgroundChatPaths(): ReadonlySet<string> | null {
     return this.layout.savedChatPaths()
   }
 
   isBackgroundChatOpen(path: string): boolean {
     if (this.disposed || this.closingBackgroundPaths.has(path)) return false
+    if (path.endsWith('.abcomment')) return true
     return (
-      this.tabOrder.value.some(
-        (id) => this.sessions.get(id)?.currentChatFile.value?.path === path
-      ) || this.savedBackgroundChatPaths().has(path)
+      this.hasBackgroundPresentation(path) || this.savedBackgroundChatPaths()?.has(path) === true
     )
+  }
+
+  private hasBackgroundPresentation(path: string): boolean {
+    if (
+      this.tabOrder.value.some((id) => this.sessions.get(id)?.currentChatFile.value?.path === path)
+    )
+      return true
+    let presented = false
+    GlobalStore.getInstance().app.workspace?.iterateAllLeaves?.((leaf) => {
+      if (leaf.getViewState().state?.file === path) presented = true
+    })
+    return presented
   }
 
   async closeTab(tabId: string, visited = new Set<string>()): Promise<void> {
@@ -657,17 +668,30 @@ export class ChatService {
     }
 
     const intent = this.presentations.begin(session.currentChatFile.value?.path ?? tabId, false)
-    this.rememberClosed(session)
     if (parentPath) this.closingBackgroundPaths.add(parentPath)
     try {
-      if (parentPath) await pauseChatBackground(session.delegationParentId, parentPath)
       await session.stopReplyForClose()
       await this.saveForRelease(session)
-      await this.presentations.applyAsync(intent, () => {
-        if (this.sessions.get(tabId) !== session || session.isDestroyed) return
-        session.destroy()
+      const owner = session.delegationParentId
+      const closed = await this.presentations.applyAsync(intent, () => {
+        if (this.sessions.get(tabId) !== session || session.isDestroyed) return false
+        this.rememberClosed(session)
         this.dropTabNow(tabId)
+        if (parentPath && this.hasBackgroundPresentation(parentPath)) {
+          this.sessions.set(tabId, session)
+          this.listenerSessions.add(session)
+          return false
+        }
+        session.destroy()
+        return true
       })
+      if (
+        closed &&
+        parentPath &&
+        session.kind === 'chat' &&
+        !this.hasBackgroundPresentation(parentPath)
+      )
+        await pauseChatBackground(owner, parentPath)
     } finally {
       if (parentPath) this.closingBackgroundPaths.delete(parentPath)
     }
@@ -1141,6 +1165,7 @@ export class ChatService {
         !retained(session.delegationParentId) &&
         this.sessions.get(session.id) === session &&
         !this.tabOrder.value.includes(session.id) &&
+        !this.hasBackgroundPresentation(session.currentChatFile.value?.path ?? '') &&
         !hasRunningListener(session.delegationParentId) &&
         !this.fileLoads.isOpening(session.currentChatFile.value?.path) &&
         session.canCloseIdleTab &&

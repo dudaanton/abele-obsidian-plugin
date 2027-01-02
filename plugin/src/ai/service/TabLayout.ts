@@ -76,26 +76,30 @@ export class TabLayout {
    * layout still under the old key is moved across once and the old key dropped.
    */
   private static read(app: App): TabsState | null {
-    const stored = app.loadLocalStorage(STORAGE_KEY) as TabsState | null
-    if (stored) return stored
-
-    const legacy = window.localStorage.getItem(STORAGE_KEY)
-    if (!legacy) return null
-
-    window.localStorage.removeItem(STORAGE_KEY)
     try {
+      const stored = app.loadLocalStorage(STORAGE_KEY) as TabsState | null
+      if (stored != null) return Array.isArray(stored.tabs) ? stored : null
+
+      const legacy = window.localStorage.getItem(STORAGE_KEY)
+      if (!legacy) return null
+
       const migrated = JSON.parse(legacy) as TabsState
+      if (!Array.isArray(migrated?.tabs)) return null
       app.saveLocalStorage(STORAGE_KEY, migrated)
+      window.localStorage.removeItem(STORAGE_KEY)
       return migrated
     } catch {
       return null
     }
   }
 
-  savedChatPaths(): Set<string> {
+  savedChatPaths(): Set<string> | null {
     const { app } = GlobalStore.getInstance()
+    const layout = TabLayout.read(app)
+    if (!layout || layout.tabs.some((tab) => !tab || typeof tab !== 'object')) return null
+    if (layout.tabs.some((tab) => 'chatFilePath' in tab && !tab.chatFilePath)) return null
     return new Set(
-      (TabLayout.read(app)?.tabs ?? []).flatMap((tab) =>
+      layout.tabs.flatMap((tab) =>
         'chatFilePath' in tab && tab.chatFilePath ? [tab.chatFilePath] : []
       )
     )
@@ -117,7 +121,7 @@ export class TabLayout {
     this.closedRunIds.value = state?.closedRuns ?? []
     // Read once: a later restore finds them here already.
     if (firstRestore && state?.unsent) this.drafts.keepUnsentDraft(state.unsent)
-    if (!state) {
+    if (!state || state.tabs.some((tab) => !tab || typeof tab !== 'object')) {
       if (this.host.sessions.size === 0)
         this.host.mutatePresentation(() => this.host.createTabNow())
       return

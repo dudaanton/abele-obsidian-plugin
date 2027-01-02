@@ -91,3 +91,47 @@ it('closes and keeps the transcript when persisting a watch pause fails', async 
     service.destroy()
   }
 })
+
+it('keeps file watches active when saving refuses a close', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatFolder: 'SampleChats' }
+  await app.vault.createFolder('SampleChats')
+  const service = ChatService.getInstance()
+  const { startVaultFileTriggers, vaultFileTriggers } = await import(
+    '@/automations/VaultFileTriggers'
+  )
+  const stop = startVaultFileTriggers(app as never)
+  try {
+    const id = service.createTab()
+    const session = service.getSession(id)!
+    await session.addUserNote('Sample opening')
+    await session.saveForRelease()
+    const path = session.currentChatFile.value!.path
+    vaultFileTriggers().add(path, ['sample.md'])
+    vi.spyOn(session, 'saveForRelease').mockRejectedValueOnce(new Error('Sample save refusal'))
+    await expect(service.closeTab(id)).rejects.toThrow('Sample save refusal')
+    expect(service.tabOrder.value).toContain(id)
+    expect(vaultFileTriggers().list(path)[0].paused).toBeFalsy()
+  } finally {
+    stop()
+    service.destroy()
+  }
+})
+
+it('allows background work in a discussion or a workspace file presentation without a chat tab', () => {
+  const app = useVault([])
+  const service = ChatService.getInstance()
+  Object.assign(app.workspace, {
+    iterateAllLeaves: (visit: (leaf: unknown) => void) => {
+      visit({ getViewState: () => ({ state: { file: 'SampleChats/presented.abchat' } }) })
+    },
+  })
+  try {
+    expect(service.tabOrder.value).toEqual([])
+    expect(service.isBackgroundChatOpen('SampleChats/presented.abchat')).toBe(true)
+    expect(service.isBackgroundChatOpen('SampleChats/discussion.abcomment')).toBe(true)
+    expect(service.isBackgroundChatOpen('SampleChats/closed.abchat')).toBe(false)
+  } finally {
+    service.destroy()
+  }
+})

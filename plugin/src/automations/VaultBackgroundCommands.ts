@@ -95,7 +95,9 @@ export async function restartListener(id: string, interactive = true) {
       throw new Error('Missing chat')
     const service = ChatService.getInstance()
     if (!service.isBackgroundChatOpen(file.path)) return
-    const session = await service.loadListenerChat(file)
+    const session = file.path.endsWith('.abcomment')
+      ? await CommentService.getInstance().load(file.basename, file, true)
+      : await service.loadListenerChat(file)
     if (!session || session.delegationParentId !== task.chat)
       throw new Error('Listener owner changed')
     await session.prepareBackgroundBranch()
@@ -128,7 +130,7 @@ export async function restartListener(id: string, interactive = true) {
     )
       return
     await tasks.setListener(id, { state: 'listener_starting', paused: false })
-    if (interactive) await resumeVaultBackgroundWakes(task.chat)
+    if (interactive) await resumeVaultBackgroundWakes(task.chat, id)
     if (registry === tasks && current() && service.isBackgroundChatOpen(file.path))
       launchListener(
         session,
@@ -315,8 +317,8 @@ export function resumeBackgroundWakes(chat: string): void {
     .catch((error) => console.error('[Abele] Could not reset background wake pacing', error))
 }
 
-export async function resumeVaultBackgroundWakes(chat: string): Promise<void> {
-  await vaultBackgroundCommands().resume(chat)
+export async function resumeVaultBackgroundWakes(chat: string, taskId?: string): Promise<void> {
+  await vaultBackgroundCommands().resume(chat, true, taskId)
   ChatService.getInstance()
     .getAllSessions()
     .find((session) => session.delegationParentId === chat)
@@ -331,7 +333,7 @@ export function vaultBackgroundCommands(): BackgroundTasks {
 export function startVaultBackgroundCommands(
   app: App,
   ready = () => true,
-  savedOpen?: ReadonlySet<string>
+  savedOpen?: ReadonlySet<string> | null
 ): () => void {
   const key = 'abele-background-inbox-id'
   let id = app.loadLocalStorage(key) as string | null
@@ -376,9 +378,21 @@ export function startVaultBackgroundCommands(
   const restoredClosed = new Map<string, string>()
   const initialize = store
     .update((state) => {
+      const legacyClosed = new Set(
+        [...(state.rates ?? [])].filter(([, rate]) => rate.closed).map(([chat]) => chat)
+      )
+      const pending = new Set(state.inbox.filter((row) => row.pending).map((row) => row.task))
+      for (const chat of legacyClosed) state.rates?.delete(chat)
       for (const [id, task] of state.tasks) {
+        if (
+          legacyClosed.has(task.chat) &&
+          !task.command?.path.endsWith('.abcomment') &&
+          (!task.terminal || pending.has(id))
+        )
+          task.closedPaused = true
         const path = task.command?.path
-        if (savedOpen && path && !savedOpen.has(path)) restoredClosed.set(task.chat, path)
+        if (savedOpen && path && !savedOpen.has(path) && !path.endsWith('.abcomment'))
+          restoredClosed.set(task.chat, path)
         if (!task.listener || !task.command) continue
         task.command.stopRequested = !task.listener.autoStart
         task.observedState = task.listener.autoStart ? 'listener_starting' : 'paused'
@@ -418,7 +432,7 @@ export function startVaultBackgroundCommands(
       }
       const service = ChatService.getInstance()
       if (!reconciled) {
-        if (!savedOpen) {
+        if (!savedOpen && (savedOpen === undefined || service.savedBackgroundChatPaths())) {
           for (const task of await tasks.commands()) {
             const path = task.command?.path
             if (path && !service.isBackgroundChatOpen(path)) restoredClosed.set(task.chat, path)
@@ -426,7 +440,7 @@ export function startVaultBackgroundCommands(
         }
         for (const [chat, path] of restoredClosed) {
           if (registry !== tasks) return
-          await pauseChatBackground(chat, path)
+          if (!service.isBackgroundChatOpen(path)) await pauseChatBackground(chat, path)
         }
         restoredClosed.clear()
         reconciled = true
@@ -588,11 +602,14 @@ export function startVaultBackgroundCommands(
           const path = delegationIdentityPath(task.chat) ?? source.path
           if (!service.isBackgroundChatOpen(path)) return
           let session =
-            service.getSessionByFile(path) ??
-            (Platform.isPhone ? CommentService.getInstance().getSessionByFile(path) : null)
+            service.getSessionByFile(path) ?? CommentService.getInstance().getSessionByFile(path)
           if (!session) {
             const file = app.vault.getAbstractFileByPath(path)
-            if (file instanceof TFile) session = await service.loadListenerChat(file)
+            if (file instanceof TFile) {
+              if (path.endsWith('.abcomment')) {
+                session = await CommentService.getInstance().load(file.basename, file, true)
+              } else session = await service.loadListenerChat(file)
+            }
           }
           if (!service.isBackgroundChatOpen(path)) return
           if (registry !== tasks || !session || session.delegationParentId !== task.chat) return

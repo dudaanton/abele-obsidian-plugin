@@ -724,13 +724,13 @@ export default class AbelePlugin extends Plugin {
         const savedOpen = chats.savedBackgroundChatPaths()
         let tabsReady = false
         this.register(startVaultFileTriggers(this.app, () => tabsReady))
-        pauseClosedVaultFileWatches(savedOpen)
         startupStep('background commands', () =>
           this.register(startVaultBackgroundCommands(this.app, () => tabsReady, savedOpen))
         )
         void startupStepAsync('chat tabs', async () => {
           try {
             await chats.restoreTabs()
+            if (savedOpen || chats.savedBackgroundChatPaths()) pauseClosedVaultFileWatches()
           } finally {
             tabsReady = true
           }

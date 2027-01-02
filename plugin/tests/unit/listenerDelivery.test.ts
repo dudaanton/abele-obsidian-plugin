@@ -34,6 +34,17 @@ const page = (cursor: string, count = 1) => ({
   items: Array.from({ length: count }, (_, i) => ({ id: String(i), data: cursor })),
 })
 
+it('delivers new tasks without unpausing work that existed when the chat closed', async () => {
+  const tasks = fixture()()
+  await tasks.registerCommand('old', 'chat', { wake: 'completion' }, command, 0)
+  await tasks.pauseChat('chat')
+  await tasks.resume('chat', false)
+  await tasks.registerCommand('new', 'chat', { wake: 'completion' }, command, 0)
+  await tasks.ingest('old', 0, 1, [{ kind: 'exit', code: 0 }])
+  await tasks.ingest('new', 0, 1, [{ kind: 'exit', code: 0 }])
+  expect(await tasks.claim('chat')).toMatchObject({ taskIds: ['new'] })
+})
+
 it('confirms pages in order after all their turns succeed across restarts', async () => {
   const open = fixture()
   const tasks = open()

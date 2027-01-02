@@ -23,9 +23,10 @@ export function pauseVaultFileWatches(chat: string): void {
   current?.pauseChat(chat)
 }
 
-export function pauseClosedVaultFileWatches(open: ReadonlySet<string>): void {
+export function pauseClosedVaultFileWatches(): void {
+  const service = ChatService.getInstance()
   for (const chat of new Set(fileTriggerEntries.value.map((entry) => entry.chat))) {
-    if (!open.has(chat)) {
+    if (!service.isBackgroundChatOpen(chat)) {
       try {
         pauseVaultFileWatches(chat)
       } catch (error) {
@@ -77,7 +78,13 @@ export function startVaultFileTriggers(app: App, ready = () => true): () => void
       const service = ChatService.getInstance()
       const comment = CommentService.getInstance().getSessionByFile(chat)
       if (!comment && !service.isBackgroundChatOpen(chat)) return false
-      const session = service.getSessionByFile(chat) ?? comment
+      let session = service.getSessionByFile(chat) ?? comment
+      if (!session && chat.endsWith('.abcomment')) {
+        const file = app.vault.getAbstractFileByPath(chat)
+        if (file instanceof TFile) {
+          session = await CommentService.getInstance().load(file.basename, file, true)
+        }
+      }
       if (current === triggers && session)
         return session.wakeForFileTriggers(changes, {
           ...batch,

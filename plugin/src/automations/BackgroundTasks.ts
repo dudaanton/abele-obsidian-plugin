@@ -119,6 +119,7 @@ interface Task {
   createdAt?: number
   finishedAt?: number
   hidden?: boolean
+  closedPaused?: boolean
   /** Its output went when the finished tasks were cleared; the task itself stays known. */
   cleared?: boolean
   observedState?: string
@@ -447,7 +448,7 @@ export class BackgroundTasks {
         unread: unread.get(id) ?? 0,
         hasPending: pending.has(id),
         ...(task.listener ? { pendingCount: pending.get(id) ?? 0 } : {}),
-        wakePaused: state.rates?.get(task.chat)?.paused ?? false,
+        wakePaused: task.closedPaused || (state.rates?.get(task.chat)?.paused ?? false),
       })).filter((task) => task.command && (chat === undefined || task.chat === chat))
     })
   }
@@ -571,10 +572,10 @@ export class BackgroundTasks {
     const { listeners, polls } = await this.store.update((state) => {
       const listeners: string[] = []
       const polls: string[] = []
-      let hasTasks = false
+      const pending = new Set(state.inbox.filter((row) => row.pending).map((row) => row.task))
       for (const [id, task] of state.tasks) {
         if (task.chat !== chat || !task.command || task.hidden) continue
-        hasTasks = true
+        if (!task.terminal || pending.has(id)) task.closedPaused = true
         if (task.terminal) continue
         if (task.listener) {
           task.listener.autoStart = false
@@ -585,10 +586,6 @@ export class BackgroundTasks {
           task.observedState = 'http_paused'
           polls.push(id)
         }
-      }
-      if (hasTasks) {
-        const rates = (state.rates ??= new Map())
-        rates.set(chat, { turns: rates.get(chat)?.turns ?? [], paused: true, closed: true })
       }
       return { listeners, polls }
     })
@@ -754,12 +751,21 @@ export class BackgroundTasks {
       if (rate?.paused) return undefined
       const available = (id: string) => {
         const task = state.tasks.get(id)
-        return (!eligible || eligible.has(id)) && !(task?.listener && task.command?.stopRequested)
+        return (
+          (!eligible || eligible.has(id)) &&
+          !task?.closedPaused &&
+          !(task?.listener && task.command?.stopRequested)
+        )
       }
       const prefix = JSON.stringify(chat) + ':'
       const parked = [...state.batches].filter(([key]) => key === chat || key.startsWith(prefix))
-      let batch = parked.find(
-        ([, candidate]) => candidate.taskIds?.every(available) ?? !eligible
+      let batch = parked.find(([, candidate]) =>
+        (
+          candidate.taskIds ??
+          state.inbox
+            .filter((row) => candidate.sequences.includes(row.sequence))
+            .map((row) => row.task)
+        ).every(available)
       )?.[1]
       if (!batch) {
         if (rate) {
@@ -873,9 +879,12 @@ export class BackgroundTasks {
     })
   }
 
-  resume(chat: string, explicit = true): Promise<void> {
+  resume(chat: string, explicit = true, taskId?: string): Promise<void> {
     return this.store.update((state) => {
-      if (explicit || !state.rates?.get(chat)?.closed) state.rates?.delete(chat)
+      state.rates?.delete(chat)
+      if (explicit)
+        for (const [id, task] of state.tasks)
+          if (task.chat === chat && (!taskId || taskId === id)) delete task.closedPaused
     })
   }
 }

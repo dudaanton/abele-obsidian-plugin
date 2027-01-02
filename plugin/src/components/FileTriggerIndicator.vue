@@ -109,14 +109,14 @@
               v-if="task.wakePaused"
               icon="play"
               :tooltip="t('chat.backgroundResume')"
-              @click="resume(task.chat)"
+              @click="resume(task.chat, task.id)"
             />
             <Icon icon="terminal" :tooltip="t('chat.backgroundOutput')" @click="showOutput(task)" />
             <Icon
               v-if="task.observedState === 'http_paused' && !task.command?.stopRequested"
               icon="play"
               :tooltip="t('chat.backgroundResumeHttp')"
-              @click="retryHttp(task.id)"
+              @click="retryHttp(task)"
             />
             <Icon
               v-if="!task.terminal && !task.command?.stopRequested"
@@ -205,7 +205,9 @@ const active = computed(() =>
 )
 const stopped = computed(() =>
   tasks.value
-    .filter((task) => (task.terminal ? task.hasPending && task.wakePaused : isStopped(task)))
+    .filter((task) =>
+      task.terminal ? task.unread && task.hasPending && task.wakePaused : isStopped(task)
+    )
     .sort(newest)
 )
 const finished = computed(() => tasks.value.filter((task) => task.terminal).sort(newest))
@@ -307,7 +309,7 @@ function listenerStatus(task: Task) {
 }
 async function start(task: Task) {
   try {
-    if (task.wakePaused) await resumeVaultBackgroundWakes(task.chat)
+    if (task.wakePaused) await resumeVaultBackgroundWakes(task.chat, task.id)
     if (
       !task.wakePaused ||
       task.command?.stopRequested ||
@@ -346,9 +348,9 @@ function status(task: (typeof tasks.value)[number]) {
   return t('chat.backgroundWaitingNode')
 }
 
-async function resume(chat: string) {
+async function resume(chat: string, taskId: string) {
   try {
-    await resumeVaultBackgroundWakes(chat)
+    await resumeVaultBackgroundWakes(chat, taskId)
   } catch (error) {
     new Notice(String(error))
   }
@@ -392,9 +394,10 @@ async function stop(task: { id: string; chat: string }) {
 }
 const date = (timestamp: number) => new Date(timestamp).toLocaleString()
 
-async function retryHttp(id: string) {
+async function retryHttp(task: Task) {
   try {
-    await vaultBackgroundCommands().observeCommand(id, 'waiting_for_http')
+    await resumeVaultBackgroundWakes(task.chat, task.id)
+    await vaultBackgroundCommands().observeCommand(task.id, 'waiting_for_http')
   } catch (error) {
     new Notice(String(error))
   }

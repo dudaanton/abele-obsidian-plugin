@@ -125,11 +125,7 @@ const backgroundChats = computed(() => [
     ...fileTriggerEntries.value.map(({ chat }) => chat),
     ...backgroundCommandEntries.value.flatMap((task) => {
       const path = task.command?.path
-      return path &&
-        !task.hidden &&
-        (!task.terminal || task.unread || (task.hasPending && task.wakePaused))
-        ? [path]
-        : []
+      return path && !task.hidden && (!task.terminal || task.unread) ? [path] : []
     }),
   ]),
 ])

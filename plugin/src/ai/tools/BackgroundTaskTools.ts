@@ -128,7 +128,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         try {
           // The owner approved this exact version on its card, whether or not scripts are reviewed.
           if (agentScriptHeld(app, path, revision)) await noteLocalScriptWrite(path, source)
-          await registry.resume(chat)
+          await registry.resume(chat, true, id)
           signal?.throwIfAborted()
           if (!current()) throw new Error('Listener chat changed')
           launchListener(session, app, id, chat, path, revision, true, current)
