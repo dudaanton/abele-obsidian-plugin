@@ -12,12 +12,21 @@ export class ChatActivityIndex {
     }
   >()
   private readonly seen: Set<string>
+  private readonly watermarks = new Map<string, number>()
 
   constructor(
     seen: string[] = [],
-    private readonly saveSeen?: (ids: string[]) => void
+    private readonly saveSeen?: (ids: string[]) => void,
+    private firstUse = 0,
+    marks: [string, number][] = [],
+    private readonly saveMarks?: (marks: [string, number][]) => void
   ) {
-    this.seen = new Set(seen.slice(-256))
+    this.seen = new Set(seen)
+    this.watermarks = new Map(marks)
+  }
+
+  start(at: number) {
+    this.firstUse ||= at
   }
 
   retain(id: string) {
@@ -41,7 +50,14 @@ export class ChatActivityIndex {
     const next = chatActivity({
       ...input,
       seen:
-        input.completionId && this.seen.has(input.completionId) ? input.completionId : undefined,
+        input.completionId &&
+        (id.startsWith('run:') ||
+          this.seen.has(input.completionId) ||
+          (input.completionAt !== undefined &&
+            input.completionAt <=
+              Math.max(this.firstUse, this.watermarks.get(input.identity ?? id) ?? 0)))
+          ? input.completionId
+          : undefined,
     })
     const previous = row.activity.value
     const now = Date.now()
@@ -70,14 +86,17 @@ export class ChatActivityIndex {
     }
   }
 
-  acknowledge(id: string, completionId: string) {
-    if (this.seen.has(completionId)) return
-    this.seen.add(completionId)
-    if (this.seen.size > 256) {
-      const oldest = this.seen.values().next().value
-      if (oldest) this.seen.delete(oldest)
+  acknowledge(id: string, completionId: string, identity = id, at?: number) {
+    if (id.startsWith('run:')) return
+    if (at && Number.isFinite(at)) {
+      if (at <= Math.max(this.firstUse, this.watermarks.get(identity) ?? 0)) return
+      this.watermarks.set(identity, at)
+      this.saveMarks?.([...this.watermarks])
+    } else {
+      if (this.seen.has(completionId)) return
+      this.seen.add(completionId)
+      this.saveSeen?.([...this.seen])
     }
-    this.saveSeen?.([...this.seen])
     const activity = this.rows.get(id)?.activity
     if (activity?.value.completionId === completionId && activity.value.unread) {
       const current = activity.value

@@ -370,6 +370,41 @@ it('renders open chats above folders and reveals hidden folders with the archive
   expect(view.get('[data-path="Collection"]').classes()).toContain('abele-chat-tree__folder_hidden')
 })
 const views: ReturnType<typeof mount>[] = []
+it('folds quiet nested rows automatically and keeps a manual unfold', async () => {
+  const child = {
+    kind: 'chat' as const,
+    id: 'run:sample',
+    title: 'Sample helper',
+    open: true,
+    at: 2,
+  }
+  source.root.value = [
+    { kind: 'chat', id: 'sample', title: 'Parent', open: true, at: 1, children: [child] },
+  ]
+  const view = show({ persistent: true })
+  const parent = view.get('[data-chat="sample"] > .tree-item-self')
+  expect(parent.attributes('aria-expanded')).toBe('false')
+  source.root.value = [
+    {
+      kind: 'chat',
+      id: 'sample',
+      title: 'Parent',
+      open: true,
+      at: 1,
+      children: [{ ...child, runStatus: 'running' }],
+    },
+  ]
+  await view.vm.$nextTick()
+  expect(parent.attributes('aria-expanded')).toBe('true')
+  source.root.value = [
+    { kind: 'chat', id: 'sample', title: 'Parent', open: true, at: 1, children: [child] },
+  ]
+  await view.vm.$nextTick()
+  expect(parent.attributes('aria-expanded')).toBe('false')
+  await parent.get('.collapse-icon').trigger('click')
+  expect(parent.attributes('aria-expanded')).toBe('true')
+})
+
 it('keeps an open descendant reachable through a closed parent in the pane', async () => {
   source.root.value = [
     { kind: 'folder', name: 'Empty', path: 'Empty', children: [] },

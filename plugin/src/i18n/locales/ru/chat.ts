@@ -148,6 +148,7 @@ export const chat = {
   'chatTree.activityQuestion': 'Ждёт вашего ответа',
   'chatTree.activityOffline': 'Нода недоступна',
   'chatTree.activityInterrupted': 'Прервано',
+  'chatTree.activityEmpty': 'Пока нет сообщений',
   'chatTree.activityWriting': 'Пишет…',
   'chatTree.activityListening': 'Ждёт изменений',
   'chatTree.activityFinished': 'Готово',

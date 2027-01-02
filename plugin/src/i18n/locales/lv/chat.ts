@@ -148,6 +148,7 @@ export const chat = {
   'chatTree.activityQuestion': 'Gaida tavu atbildi',
   'chatTree.activityOffline': 'Mezgls nav sasniedzams',
   'chatTree.activityInterrupted': 'Pārtraukts',
+  'chatTree.activityEmpty': 'Vēl nav ziņojumu',
   'chatTree.activityWriting': 'Raksta…',
   'chatTree.activityListening': 'Gaida izmaiņas',
   'chatTree.activityFinished': 'Pabeigts',

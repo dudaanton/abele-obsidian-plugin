@@ -6,7 +6,7 @@ import { collapsedToolLabel, readableToolName } from '@/ai/toolLine'
 import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
 import {
   backgroundCommandEntries,
-  isBackgroundTaskStopped,
+  isBackgroundTaskActive,
 } from '@/automations/VaultBackgroundCommands'
 import type { ChatMessage } from '@/ai/types'
 import type { ChatTreeChat } from './chatTree'
@@ -74,8 +74,7 @@ export function useChatActivity(
           task.command?.path === path.value &&
           !!task.listener &&
           !task.hidden &&
-          !task.terminal &&
-          !isBackgroundTaskStopped(task)
+          isBackgroundTaskActive(task)
       )
   )
 
@@ -218,6 +217,8 @@ export function useChatActivity(
             : 0),
         listening: listening.value,
         completionId,
+        completionAt: tail.find((message) => message.id === completionId)?.timestamp,
+        identity: local?.chatIdentity ?? path.value,
         excerpt: working ? undefined : excerptOf(latest?.content ?? branch?.result ?? helper?.task),
         subject: excerptOf(
           question ??

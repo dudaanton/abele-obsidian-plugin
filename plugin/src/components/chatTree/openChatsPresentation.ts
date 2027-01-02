@@ -13,13 +13,32 @@ export function openChatsActivity() {
   if (!index) {
     const key = 'abele-open-chats-seen'
     const stored: unknown = app.loadLocalStorage(key)
+    const marksKey = 'abele-open-chats-watermarks'
+    const marks: unknown = app.loadLocalStorage(marksKey)
+    const firstUse: unknown = app.loadLocalStorage('abele-open-chats-first-use')
     index = new ChatActivityIndex(
       Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [],
-      (ids) => app.saveLocalStorage(key, ids)
+      (ids) => app.saveLocalStorage(key, ids),
+      typeof firstUse === 'number' ? firstUse : 0,
+      Array.isArray(marks)
+        ? marks.filter(
+            (mark): mark is [string, number] =>
+              Array.isArray(mark) && typeof mark[0] === 'string' && Number.isFinite(mark[1])
+          )
+        : [],
+      (next) => app.saveLocalStorage(marksKey, next)
     )
     indexes.set(app, index)
   }
   return index
+}
+
+export function startOpenChatsActivity(app: App) {
+  const key = 'abele-open-chats-first-use'
+  const stored: unknown = app.loadLocalStorage(key)
+  const at = typeof stored === 'number' && stored > 0 ? stored : Date.now()
+  if (at !== stored) app.saveLocalStorage(key, at)
+  openChatsActivity().start(at)
 }
 
 export const activityNow = shallowRef(Date.now())

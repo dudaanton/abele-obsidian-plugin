@@ -146,6 +146,7 @@ export const chat = {
   'chatTree.activityQuestion': 'Waiting for your answer',
   'chatTree.activityOffline': 'Node offline',
   'chatTree.activityInterrupted': 'Interrupted',
+  'chatTree.activityEmpty': 'No messages yet',
   'chatTree.activityWriting': 'Writing…',
   'chatTree.activityListening': 'Listening for changes',
   'chatTree.activityFinished': 'Finished',

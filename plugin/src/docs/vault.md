@@ -331,8 +331,8 @@ to by hand, each with the time it was attached. The two are the same entry and l
 detaching a chat from a note removes its entry either way, and a later write links it again.
 Scripts — `.js` files under the scripts folder — are linked the same way, `create_script`
 included, and list their chats under the code when opened; no other file is linked.
-The desktop open-chats pane stores fold preferences and a bounded list of seen result identities in
-vault-local interface storage. The existing tab layout owns the saved list of open conversations.
+The desktop open-chats pane stores fold preferences, its first-use time, and the newest seen
+result time per conversation in vault-local interface storage. The existing tab layout owns the saved list of open conversations.
 The activity preview is derived in memory from the conversation and its live state.
 
 `recap` is a one-sentence summary of the work, written by the background model after a turn

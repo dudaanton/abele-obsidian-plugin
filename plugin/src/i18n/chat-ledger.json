@@ -638,6 +638,9 @@
   "chatTree.activityInterrupted": {
     "englishHash": "ec8913fc87154c65229e1bf72c6f5745be2c2e839b600c8a54555f8f765af372"
   },
+  "chatTree.activityEmpty": {
+    "englishHash": "c8e32c33a9a84020ecce37a03851bc2dc23d630bd2af79870079ea56fcf6470e"
+  },
   "chatTree.activityWriting": {
     "englishHash": "0f846823e30e2192ee063371beef5b93e68e366be71c3394ea1d2f5dbc22cde8"
   },

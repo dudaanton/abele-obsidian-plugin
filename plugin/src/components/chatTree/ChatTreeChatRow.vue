@@ -91,6 +91,8 @@ import ChatActivityTime from './ChatActivityTime.vue'
 import { OPEN_CHATS_VISIBLE, openChatsActivity } from './openChatsPresentation'
 import { useChatActivity } from '@/chats/useChatActivity'
 import FileTriggerIndicator from '../FileTriggerIndicator.vue'
+import { CommentService } from '@/ai/CommentService'
+import { RunStorage } from '@/ai/RunStorage'
 import { ChatService } from '@/ai/ChatService'
 import Icon from '../obsidian/Icon.vue'
 import TreeItem from '../obsidian/TreeItem.vue'
@@ -144,18 +146,66 @@ const kids = computed(() => {
   )
 })
 const folds = inject(CHAT_TREE_FOLDS) ?? foldsOf()
+const foldKey = computed(() => props.chat.foldId ?? props.chat.id)
+const prefixes = persistent ? ['pane-fold:', 'pane-unfold:'] : ['chat:']
 watch(
-  () => props.chat.foldId ?? props.chat.id,
+  foldKey,
   (key, previous) => {
-    if (folds.delete(`chat:${previous}`)) folds.add(`chat:${key}`)
+    for (const prefix of prefixes) if (folds.delete(prefix + previous)) folds.add(prefix + key)
   },
   { flush: 'sync' }
 )
+const nestedBusy = computed(() => {
+  const service = ChatService.getInstance()
+  void service.tabOrder.value
+  return chatsOf(kids.value).some((child) => {
+    if (child.id.startsWith('run:')) {
+      const run =
+        RunStorage.getInstance().currentActivity(child.id.slice(4)) ?? service.getRun(child.id)
+      return (run?.status ?? child.runStatus) === 'running' || child.state === 'waiting'
+    }
+    const session =
+      service.getSession(child.id) ??
+      (child.nested === 'discussion'
+        ? CommentService.getInstance().getSessionByFile(child.id)
+        : null)
+    if (session)
+      return (
+        session.isStreaming.value ||
+        session.isExecutingTool.value ||
+        session.isCompacting.value ||
+        !!session.pendingQuestions.value ||
+        !!session.pendingToolCalls.value.length ||
+        !!session.listenerReview.value
+      )
+    const node = service.getNodeSession(child.id)
+    if (node)
+      return (
+        node.connection.state.value === 'connected' &&
+        (node.isStreaming.value ||
+          node.projection.value.prompts.some((prompt) => prompt.state === 'pending') ||
+          !!node.connection.obsidian?.questionnaires.value.some(
+            (prompt) => prompt.state === 'pending'
+          ))
+      )
+    return child.state === 'working' || child.state === 'waiting'
+  })
+})
 const folded = computed({
-  get: () => folds.has(`chat:${props.chat.foldId ?? props.chat.id}`),
+  get: () => {
+    if (!persistent) return folds.has('chat:' + foldKey.value)
+    if (folds.has('pane-fold:' + foldKey.value)) return true
+    if (folds.has('pane-unfold:' + foldKey.value)) return false
+    return !props.query.trim() && !nestedBusy.value
+  },
   set: (value: boolean) => {
-    if (value) folds.add(`chat:${props.chat.foldId ?? props.chat.id}`)
-    else folds.delete(`chat:${props.chat.foldId ?? props.chat.id}`)
+    if (!persistent) {
+      if (value) folds.add('chat:' + foldKey.value)
+      else folds.delete('chat:' + foldKey.value)
+      return
+    }
+    folds.delete((value ? 'pane-unfold:' : 'pane-fold:') + foldKey.value)
+    folds.add((value ? 'pane-fold:' : 'pane-unfold:') + foldKey.value)
   },
 })
 

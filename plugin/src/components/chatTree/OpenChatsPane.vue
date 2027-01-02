@@ -22,12 +22,17 @@ import { revealOpenChat } from '@/views/OpenChatsView'
 import { AI_SIDEBAR_VIEW_TYPE } from '@/constants/views'
 import ChatTreePanel from './ChatTreePanel.vue'
 import FolderAccessModal from './FolderAccessModal.vue'
-import { OPEN_CHATS_VISIBLE, retainActivityClock } from './openChatsPresentation'
+import {
+  OPEN_CHATS_VISIBLE,
+  retainActivityClock,
+  startOpenChatsActivity,
+} from './openChatsPresentation'
 
 const { app } = defineProps<{ app: App }>()
 const service = ChatService.getInstance()
 const tree = service.tree
 service.ensureInitialized()
+startOpenChatsActivity(app)
 const accessFolder = ref<string | null>(null)
 const renaming = ref<{ kind: 'chat' | 'folder'; id: string } | null>(null)
 const source: ChatTreeSource = {

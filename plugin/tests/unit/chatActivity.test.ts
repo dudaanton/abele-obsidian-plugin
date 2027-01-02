@@ -1,3 +1,4 @@
+import { formatChatActivity } from '@/components/chatTree/formatChatActivity'
 import { expect, it, vi } from 'vitest'
 import { ChatActivityIndex } from '@/chats/ChatActivityIndex'
 import { chatActivity, compactElapsed } from '@/chats/ChatActivity'
@@ -72,4 +73,50 @@ it('shares a seen result without resolving a live question', () => {
   const renamed = index.retain('sample-renamed')
   index.publish('sample-renamed', { completionId: 'sample-reply' })
   expect(renamed.value).toMatchObject({ kind: 'idle', unread: false })
+})
+
+it('treats pre-pane results and helper results as seen', () => {
+  const index = new ChatActivityIndex([], undefined, 2000)
+  const chat = index.retain('sample-chat')
+  index.publish('sample-chat', { completionId: 'old', completionAt: 1000 })
+  expect(chat.value.unread).toBe(false)
+  const helper = index.retain('run:sample-helper')
+  index.publish('run:sample-helper', { completionId: 'recent', completionAt: 3000 })
+  expect(helper.value.unread).toBe(false)
+})
+
+it('retains the first seen result after 256 more acknowledgements and reload', () => {
+  let saved: string[] = []
+  const index = new ChatActivityIndex([], (ids) => (saved = ids))
+  for (let i = 0; i <= 256; i++) index.acknowledge('sample-' + i, 'result-' + i)
+  const restored = new ChatActivityIndex(saved)
+  const row = restored.retain('sample-0')
+  restored.publish('sample-0', { completionId: 'result-0' })
+  expect(row.value.unread).toBe(false)
+})
+
+it('describes an empty transcript without repeating a title', () => {
+  expect(formatChatActivity(chatActivity({}))).toBe('No messages yet')
+})
+
+it('shares a durable watermark across different openings of one chat', () => {
+  let marks: [string, number][] = []
+  const index = new ChatActivityIndex([], undefined, 0, [], (next) => (marks = next))
+  index.acknowledge('old-tab', 'answer', 'sample-identity', 2000)
+  for (let i = 0; i < 257; i++)
+    index.acknowledge('other-' + i, 'answer-' + i, 'other-chat-' + i, 3000)
+  const restored = new ChatActivityIndex([], undefined, 0, marks)
+  const row = restored.retain('new-tab')
+  restored.publish('new-tab', {
+    identity: 'sample-identity',
+    completionId: 'answer',
+    completionAt: 2000,
+  })
+  expect(row.value.unread).toBe(false)
+  restored.publish('new-tab', {
+    identity: 'sample-identity',
+    completionId: 'new-answer',
+    completionAt: 2001,
+  })
+  expect(row.value.unread).toBe(true)
 })

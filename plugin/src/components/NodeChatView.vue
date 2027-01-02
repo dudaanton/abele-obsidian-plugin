@@ -681,7 +681,14 @@ const visibleCompletion = computed(() =>
 useSeenChatResult(scroller, () => {
   const { registrationId, sessionId } = props.presenter.reference
   const completion = visibleCompletion.value
-  return completion ? { chat: `node:${registrationId}:${sessionId}`, completion } : undefined
+  return completion
+    ? {
+        chat: `node:${registrationId}:${sessionId}`,
+        completion,
+        at: props.presenter.messages.value.slice(-24).find((message) => message.id === completion)
+          ?.timestamp,
+      }
+    : undefined
 })
 
 const segments = computed(() =>

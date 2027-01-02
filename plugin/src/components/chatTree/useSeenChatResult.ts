@@ -6,7 +6,7 @@ import { openChatsActivity } from './openChatsPresentation'
 /** Only a result that has reached the displayed conversation's viewport is seen. */
 export function useSeenChatResult(
   viewport: Ref<HTMLElement | null | undefined>,
-  result: () => { chat: string; completion: string } | undefined
+  result: () => { chat: string; completion: string; identity?: string; at?: number } | undefined
 ) {
   if (Platform.isMobile) return
   watch(
@@ -30,7 +30,12 @@ export function useSeenChatResult(
                 element.scrollHeight - element.scrollTop - element.clientHeight > 8
               )
                 return
-              openChatsActivity().acknowledge(shown.chat, shown.completion)
+              openChatsActivity().acknowledge(
+                shown.chat,
+                shown.completion,
+                shown.identity,
+                shown.at
+              )
             })
           }
           const stop = watch(result, check, { flush: 'post', immediate: true })

@@ -580,7 +580,7 @@ import {
   reactive,
   type ComputedRef,
 } from 'vue'
-import { ItemView, Notice, TFile } from 'obsidian'
+import { ItemView, Notice, Platform, TFile } from 'obsidian'
 import FileTriggerIndicator from './FileTriggerIndicator.vue'
 import Icon from './obsidian/Icon.vue'
 import AgentsButton from './AgentsButton.vue'
@@ -603,6 +603,7 @@ import { useFindKey } from '@/composables/useFindKey'
 import { chatTabScope, onStopKey } from '@/ai/chatTabKeys'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import type { FindPart } from '@/ai/chatFind'
+import { openChatsActivity } from './chatTree/openChatsPresentation'
 import { useSeenChatResult } from './chatTree/useSeenChatResult'
 import { assistantCompletion } from '@/chats/ChatActivity'
 import { useChatScroll } from '@/composables/useChatScroll'
@@ -1382,7 +1383,14 @@ const visibleCompletion = computed(() =>
 useSeenChatResult(messagesContainer, () => {
   const chat = session.value?.id
   const completion = visibleCompletion.value
-  return chat && completion ? { chat, completion } : undefined
+  return chat && completion
+    ? {
+        chat,
+        completion,
+        identity: session.value?.chatIdentity ?? session.value?.currentChatFile.value?.path ?? chat,
+        at: messages.value.slice(-24).find((message) => message.id === completion)?.timestamp,
+      }
+    : undefined
 })
 
 // Something the agent cannot go on without is shown in the conversation; it is not left
@@ -1794,7 +1802,19 @@ const {
 const onLoadChat = async (file: TFile, found?: { query: string; messageId: string }) => {
   const id = session.value?.id
   if (found) chatService.pendingFind.value = { path: file.path, ...found }
-  if (id) await chatService.openChatInTab(id, file)
+  if (!id) return
+  await chatService.openChatInTab(id, file)
+  const opened = chatService.getSessionByFile(file.path)
+  if (Platform.isMobile || !opened || session.value !== opened || opened.isStreaming.value) return
+  const tail = opened.messages.value.slice(-24).reverse()
+  const completion = assistantCompletion(tail)
+  if (completion)
+    openChatsActivity().acknowledge(
+      opened.id,
+      completion,
+      opened.chatIdentity ?? file.path,
+      tail.find((message) => message.id === completion)?.timestamp
+    )
 }
 </script>
 

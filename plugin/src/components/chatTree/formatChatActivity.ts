@@ -17,7 +17,7 @@ export function formatChatActivity(activity: ChatActivity): string {
     queued: () => queue,
     listening: () => t('chatTree.activityListening'),
     finished: () => t('chatTree.activityFinished'),
-    idle: () => activity.excerpt || t('chatTree.newChat'),
+    idle: () => activity.excerpt || t('chatTree.activityEmpty'),
   }
   const detail = ['approval', 'question'].includes(activity.kind)
     ? activity.subject

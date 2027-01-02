@@ -38,6 +38,10 @@ export function isBackgroundTaskStopped(task: (typeof backgroundCommandEntries.v
   )
 }
 
+export function isBackgroundTaskActive(task: (typeof backgroundCommandEntries.value)[number]) {
+  return !task.terminal && !isBackgroundTaskStopped(task)
+}
+
 let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
 const httpDisplayAddresses = new Map<string, string>()

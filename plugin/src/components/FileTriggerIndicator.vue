@@ -161,6 +161,7 @@ import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTr
 import {
   backgroundCommandEntries,
   isBackgroundTaskStopped as isStopped,
+  isBackgroundTaskActive,
   restartListener,
   resumeVaultBackgroundWakes,
   vaultBackgroundCommands,
@@ -185,9 +186,7 @@ const tasks = computed(() =>
 const historyOpen = ref(false)
 const newest = (a: (typeof tasks.value)[number], b: (typeof tasks.value)[number]) =>
   (b.createdAt ?? 0) - (a.createdAt ?? 0)
-const active = computed(() =>
-  tasks.value.filter((task) => !task.terminal && !isStopped(task)).sort(newest)
-)
+const active = computed(() => tasks.value.filter(isBackgroundTaskActive).sort(newest))
 const stopped = computed(() =>
   tasks.value
     .filter((task) =>

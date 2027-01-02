@@ -24,6 +24,10 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('Open chats pane', () => 
         const originalThemes = themes.filter(theme => document.body.classList.contains(theme))
         const originalTriggers = api.fileTriggerEntries.value
         const originalFolds = app.loadLocalStorage('abele-open-chats-folds')
+        const firstUseKey = 'abele-open-chats-first-use'
+        const watermarksKey = 'abele-open-chats-watermarks'
+        const originalFirstUse = app.loadLocalStorage(firstUseKey)
+        const originalWatermarks = app.loadLocalStorage(watermarksKey)
         const originalSeen = app.loadLocalStorage('abele-open-chats-seen')
         const fixtures = new Map()
         const files = []
@@ -59,12 +63,28 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('Open chats pane', () => 
         }
         try {
           if (workspace.getLeavesOfType(paneType).length) throw Error('Fixture requires a fresh pane')
+          if (service.tabOrder.value.length > 8) throw Error('Fixture needs room without eviction')
+          const oldIds = []
+          for (let i = 0; i < 2; i++) {
+            const [id, session] = await create('Sample old chat ' + (i + 1))
+            oldIds.push(id)
+            session.appendChatMessage({ id: 'sample-old-' + id, role: 'assistant',
+              content: 'Sample older answer', timestamp: Date.now() - 86400000 })
+            session.updateVisibleMessages()
+          }
+          app.saveLocalStorage(firstUseKey, null)
           app.commands.executeCommandById('abele:show-open-chats')
           pane = await until(() => workspace.getLeavesOfType(paneType)[0])
           if (pane.getRoot() !== left) throw Error('Open chats did not open on the left')
           await until(() => pane.view.containerEl.querySelector('.abele-open-chats__pane'))
+          for (const id of oldIds) {
+            await activity(id, 'idle')
+            if (row(id).parentElement.classList.contains('abele-chat-tree__chat_unread'))
+              throw Error('First use marked an old reply unread')
+          }
+          if (!app.loadLocalStorage(firstUseKey)) throw Error('First-use time was not saved')
+          await shot('first-use-old-chats')
           const inventory = service.tabOrder.value
-          if (inventory.length > 10) throw Error('Fixture needs room for ten tabs without eviction')
           // The service normally keeps a trailing blank tab. Mask the projection for the empty capture.
           service.tabOrder.value = []
           try {
@@ -128,7 +148,20 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('Open chats pane', () => 
               path: 'sample-unopened-run.abchat', status: 'done', branchCount: 1 } })
           }
           toolSession.updateVisibleMessages()
+          await until(() => row(tool)?.getAttribute('aria-expanded') === 'false')
+          if (row('run:sample-helper-0')) throw Error('Finished helpers should start folded')
+          row(tool).scrollIntoView({ block: 'center' })
+          await shot('finished-helpers-folded')
+          toolSession.appendChatMessage({ id: 'sample-running-helper-call', role: 'tool-call', content: '',
+            timestamp: Date.now(), subAgentRun: { runId: 'sample-running-helper', agentId: 'sample-agent',
+            agentName: 'Sample running helper', path: 'sample-unopened-run.abchat', status: 'running', branchCount: 1 } })
+          toolSession.updateVisibleMessages()
+          await activity('run:sample-running-helper', 'working')
           await until(() => pane.view.containerEl.querySelectorAll('[data-chat]').length >= 35)
+          if (row('run:sample-helper-0').parentElement.classList.contains('abele-chat-tree__chat_unread'))
+            throw Error('A finished helper appeared unread')
+          row('run:sample-running-helper').scrollIntoView({ block: 'center' })
+          await shot('running-helper-unfolded')
           left.setSize(220)
           await shot('many-narrow-long-title')
           row(finished).click()
@@ -158,6 +191,8 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('Open chats pane', () => 
           document.body.classList.add(...originalThemes)
           app.saveLocalStorage('abele-open-chats-folds', originalFolds)
           app.saveLocalStorage('abele-open-chats-seen', originalSeen)
+          app.saveLocalStorage(firstUseKey, originalFirstUse)
+          app.saveLocalStorage(watermarksKey, originalWatermarks)
           service.closedRunIds.value = originalClosedRuns
           if (previous) service.switchTab(previous)
           service.saveTabs()

@@ -23,6 +23,7 @@ export interface ChatActivity {
   parallelTools?: number
   unread: boolean
   completionId?: string
+  completionAt?: number
 }
 
 const phases = [
@@ -39,7 +40,7 @@ const phases = [
 ] as const
 
 type ActivityInput = Partial<Record<(typeof phases)[number] | 'listening', boolean>> &
-  Partial<Omit<ChatActivity, 'kind' | 'unread'>> & { seen?: string }
+  Partial<Omit<ChatActivity, 'kind' | 'unread'>> & { seen?: string; identity?: string }
 
 export function chatActivity(input: ActivityInput): ChatActivity {
   const { at, subject, excerpt, queued = 0, parallelTools, completionId } = input
