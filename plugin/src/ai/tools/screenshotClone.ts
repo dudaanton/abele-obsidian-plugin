@@ -1,7 +1,7 @@
 import domtoimage from 'dom-to-image-more'
 import { requestUrl } from 'obsidian'
 import type { VisibleRect } from './ScreenshotTool'
-import { clampedLines } from './screenshotLayout'
+import { clampedLines, keepsAutoHeight } from './screenshotLayout'
 import { abortable, shownImages } from './screenshotWait'
 
 const placeholder = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -105,6 +105,11 @@ export async function captureScreenshotClone(
         target.style.textOverflow = css.textOverflow
         const layout = new Map<string, string>()
         const clamp = css.getPropertyValue('-webkit-line-clamp')
+        // CSSOM resolves auto to the used pixel height. Typed OM retains the keyword.
+        const height = source.computedStyleMap?.().get('height')?.toString() ?? css.height
+        if (source !== el && keepsAutoHeight(source, css, height, clamp)) {
+          layout.set('height', 'auto')
+        }
         const lines = clampedLines(source, css)
         if (lines !== undefined) {
           ellipses.set(target, lines)
@@ -166,30 +171,6 @@ export async function captureScreenshotClone(
         for (const [node, lines] of ellipses) node.textContent = lines
         for (const [node, layout] of layoutStyles) {
           for (const [name, value] of layout) node.style.setProperty(name, value)
-        }
-        for (const [source, target] of clones) {
-          if (source.tagName !== 'P' || !ellipses.has(target)) continue
-          const parent = source.parentElement
-          const next = source.nextElementSibling
-          const nextClone = next && clones.get(next as HTMLElement)
-          if (!parent || !next || !nextClone) continue
-          if (!['block', 'flow-root'].includes(win.getComputedStyle(parent).display)) continue
-          const nextStyle = win.getComputedStyle(next)
-          if (
-            !['block', 'flow-root', 'flex', 'grid'].includes(nextStyle.display) ||
-            !['static', 'relative'].includes(nextStyle.position) ||
-            nextStyle.float !== 'none'
-          )
-            continue
-          const gap = next.getBoundingClientRect().top - source.getBoundingClientRect().bottom
-          if (gap <= 0) continue
-          // Carry the rendered gap across the clamp-to-block change in a single margin.
-          for (const [node, margin, value] of [
-            [target, 'margin-bottom', '0px'],
-            [nextClone, 'margin-top', `${gap}px`],
-          ] as const) {
-            node.style.setProperty(margin, value, 'important')
-          }
         }
         for (const source of scrollers) {
           const blockFlow = ['block', 'flow-root'].includes(win.getComputedStyle(source).display)

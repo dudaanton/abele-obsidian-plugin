@@ -55,3 +55,26 @@ export function clampedLines(source: HTMLElement, css: CSSStyleDeclaration): str
       .join('\n') + '…'
   )
 }
+/** A copied used height prevents a last child's margin from collapsing through its parent. */
+export function keepsAutoHeight(
+  source: HTMLElement,
+  css: CSSStyleDeclaration,
+  height: string,
+  clamp: string
+): boolean {
+  return (
+    height === 'auto' &&
+    css.display === 'block' &&
+    css.position === 'static' &&
+    css.writingMode === 'horizontal-tb' &&
+    css.overflowX === 'visible' &&
+    css.overflowY === 'visible' &&
+    css.paddingBottom === '0px' &&
+    css.borderBottomWidth === '0px' &&
+    !(Number.parseInt(clamp, 10) > 0) &&
+    source.scrollTop === 0 &&
+    source.scrollLeft === 0 &&
+    source.lastElementChild !== null &&
+    !source.matches('video, audio, object, iframe, canvas, svg')
+  )
+}
