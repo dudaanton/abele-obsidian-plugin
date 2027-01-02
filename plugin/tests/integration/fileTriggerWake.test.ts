@@ -7,7 +7,7 @@ const { wake, getSessionByFile } = vi.hoisted(() => ({
   getSessionByFile: vi.fn(),
 }))
 vi.mock('@/ai/ChatService', () => ({
-  ChatService: { getInstance: () => ({ getSessionByFile }) },
+  ChatService: { getInstance: () => ({ getSessionByFile, isBackgroundChatOpen: () => true }) },
 }))
 vi.mock('@/ai/CommentService', () => ({
   CommentService: { getInstance: () => ({ getSessionByFile: () => null }) },

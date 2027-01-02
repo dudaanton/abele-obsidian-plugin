@@ -57,7 +57,10 @@ import { closeAgents } from './agents/openAgents'
 import { CommentService } from './ai/CommentService'
 import { ScriptService } from './scripting/ScriptService'
 import { startVaultBackgroundCommands } from './automations/VaultBackgroundCommands'
-import { startVaultFileTriggers } from './automations/VaultFileTriggers'
+import {
+  pauseClosedVaultFileWatches,
+  startVaultFileTriggers,
+} from './automations/VaultFileTriggers'
 import { AutomationService } from './automations/AutomationService'
 import { ScriptViewService } from './scripting/view/ScriptViewService'
 import { preserveLocalScriptVersions } from './scripting/trust/localScriptUpgrade'
@@ -717,14 +720,17 @@ export default class AbelePlugin extends Plugin {
         void startupStepAsync('css snippets', () => SnippetService.getInstance().init())
         startupStep('node mailboxes', () => NodeService.getInstance().resumeDelegations())
         // Restore saved presentations without enabling model execution or optional AI tools.
+        const chats = ChatService.getInstance()
+        const savedOpen = chats.savedBackgroundChatPaths()
         let tabsReady = false
         this.register(startVaultFileTriggers(this.app, () => tabsReady))
+        pauseClosedVaultFileWatches(savedOpen)
         startupStep('background commands', () =>
-          this.register(startVaultBackgroundCommands(this.app, () => tabsReady))
+          this.register(startVaultBackgroundCommands(this.app, () => tabsReady, savedOpen))
         )
         void startupStepAsync('chat tabs', async () => {
           try {
-            await ChatService.getInstance().restoreTabs()
+            await chats.restoreTabs()
           } finally {
             tabsReady = true
           }

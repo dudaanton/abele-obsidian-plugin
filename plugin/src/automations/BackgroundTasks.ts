@@ -172,6 +172,7 @@ export interface WakeBatch {
 }
 
 interface WakeRate {
+  closed?: boolean
   turns: number[]
   paused: boolean
 }
@@ -566,6 +567,35 @@ export class BackgroundTasks {
     })
   }
 
+  async pauseChat(chat: string): Promise<string[]> {
+    const { listeners, polls } = await this.store.update((state) => {
+      const listeners: string[] = []
+      const polls: string[] = []
+      let hasTasks = false
+      for (const [id, task] of state.tasks) {
+        if (task.chat !== chat || !task.command || task.hidden) continue
+        hasTasks = true
+        if (task.terminal) continue
+        if (task.listener) {
+          task.listener.autoStart = false
+          task.command.stopRequested = true
+          task.observedState = 'paused'
+          listeners.push(id)
+        } else if (task.command.http?.resumable) {
+          task.observedState = 'http_paused'
+          polls.push(id)
+        }
+      }
+      if (hasTasks) {
+        const rates = (state.rates ??= new Map())
+        rates.set(chat, { turns: rates.get(chat)?.turns ?? [], paused: true, closed: true })
+      }
+      return { listeners, polls }
+    })
+    for (const id of listeners) this.cancelSource?.(id)
+    return polls
+  }
+
   async stopCommand(chat: string, id: string): Promise<void> {
     await this.store.update((state) => {
       const task = state.tasks.get(id)
@@ -817,7 +847,11 @@ export class BackgroundTasks {
       const previous = rates.get(chat)
       const turns = (previous?.turns ?? []).filter((time) => now - time < 3_600_000)
       turns.push(now)
-      rates.set(chat, { turns, paused: previous?.paused === true || turns.length >= 120 })
+      rates.set(chat, {
+        ...previous,
+        turns,
+        paused: previous?.paused === true || turns.length >= 120,
+      })
     })
   }
 
@@ -835,13 +869,13 @@ export class BackgroundTasks {
   pause(chat: string): Promise<void> {
     return this.store.update((state) => {
       const rates = (state.rates ??= new Map<string, WakeRate>())
-      rates.set(chat, { turns: rates.get(chat)?.turns ?? [], paused: true })
+      rates.set(chat, { ...rates.get(chat), turns: rates.get(chat)?.turns ?? [], paused: true })
     })
   }
 
-  resume(chat: string): Promise<void> {
+  resume(chat: string, explicit = true): Promise<void> {
     return this.store.update((state) => {
-      state.rates?.delete(chat)
+      if (explicit || !state.rates?.get(chat)?.closed) state.rates?.delete(chat)
     })
   }
 }

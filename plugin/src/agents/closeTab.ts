@@ -12,6 +12,7 @@ export interface ClosableTab {
   waiting?: boolean
   /** The agent is at work there. */
   working?: boolean
+  background?: boolean
   /** When its last message was written. */
   at?: number
 }
@@ -28,7 +29,12 @@ export function chooseAttentionTab(
   close: (id: string) => Promise<void>
 ): Promise<boolean> {
   const busy = (tab: ClosableTab) => (tab.waiting ? 2 : tab.working ? 1 : 0)
-  const order = [...tabs].sort((a, b) => busy(a) - busy(b) || (a.at ?? 0) - (b.at ?? 0))
+  const order = [...tabs].sort(
+    (a, b) =>
+      Number(!!a.background) - Number(!!b.background) ||
+      busy(a) - busy(b) ||
+      (a.at ?? 0) - (b.at ?? 0)
+  )
   return new Promise((resolve) => {
     let picked = false
     const modal = new (class extends SuggestModal<ClosableTab> {

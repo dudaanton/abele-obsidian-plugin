@@ -92,6 +92,15 @@ export class TabLayout {
     }
   }
 
+  savedChatPaths(): Set<string> {
+    const { app } = GlobalStore.getInstance()
+    return new Set(
+      (TabLayout.read(app)?.tabs ?? []).flatMap((tab) =>
+        'chatFilePath' in tab && tab.chatFilePath ? [tab.chatFilePath] : []
+      )
+    )
+  }
+
   /** Call after plugin load to restore tabs from previous session */
   async restore(): Promise<void> {
     const firstRestore = !this.tabsRestored

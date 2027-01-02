@@ -1,6 +1,25 @@
 import { expect, it, vi } from 'vitest'
 import { FileTriggers, type FileTrigger } from '../../src/automations/FileTriggers'
 
+it('holds queued changes until a paused chat watch is resumed', async () => {
+  vi.useFakeTimers()
+  const wake = vi.fn(async (_chat, changes) => changes)
+  const triggers = new FileTriggers([], () => {}, wake)
+  try {
+    const { id } = triggers.add('chat', ['note.md'])
+    triggers.receive({ kind: 'modified', path: 'note.md' })
+    triggers.pauseChat('chat')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).not.toHaveBeenCalled()
+    triggers.resume('chat', id)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).toHaveBeenCalledTimes(1)
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})
+
 it('restores a watch, skips its own writes and queues a batched wake while busy', async () => {
   vi.useFakeTimers()
   try {

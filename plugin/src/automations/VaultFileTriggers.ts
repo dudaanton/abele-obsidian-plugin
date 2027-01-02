@@ -1,4 +1,3 @@
-import { deferRecovery } from '@/ai/chatCopy'
 import { TFile, TFolder, Vault, type App, type TAbstractFile } from 'obsidian'
 import { shallowRef } from 'vue'
 import {
@@ -19,6 +18,22 @@ const pendingKey = 'abele-file-trigger-pending'
 export const fileTriggerEntries = shallowRef<FileTrigger[]>([])
 let current: FileTriggers | undefined
 let writes: WriteScope | undefined
+
+export function pauseVaultFileWatches(chat: string): void {
+  current?.pauseChat(chat)
+}
+
+export function pauseClosedVaultFileWatches(open: ReadonlySet<string>): void {
+  for (const chat of new Set(fileTriggerEntries.value.map((entry) => entry.chat))) {
+    if (!open.has(chat)) {
+      try {
+        pauseVaultFileWatches(chat)
+      } catch (error) {
+        console.error('[Abele] Could not pause file watches', error)
+      }
+    }
+  }
+}
 
 export function vaultFileTriggers(): FileTriggers {
   if (!current) throw new Error('Vault file triggers are unavailable')
@@ -60,28 +75,15 @@ export function startVaultFileTriggers(app: App, ready = () => true): () => void
       if (!ready()) return false
       if (!AbeleConfig.getInstance().ai.enabled) return
       const service = ChatService.getInstance()
-      let session =
-        service.getSessionByFile(chat) ?? CommentService.getInstance().getSessionByFile(chat)
-      if (!session) {
-        const file = app.vault.getAbstractFileByPath(chat)
-        if (!(file instanceof TFile)) return
-        const opened = () => {
-          void service.tabOrder.value
-          return !!service.getSessionByFile(chat)
-        }
-        if (!service.canCreateTab) {
-          batch.retryWhen?.(() => service.canCreateTab || opened())
-          return false
-        }
-        if (await deferRecovery(app, file)) {
-          batch.retryWhen?.(opened)
-          return false
-        }
-        await service.openChatFile(file, () => current === triggers)
-        session = service.getSessionByFile(chat)
-        if (!session) batch.retryWhen?.(opened)
-      }
-      if (current === triggers) return session ? session.wakeForFileTriggers(changes, batch) : false
+      const comment = CommentService.getInstance().getSessionByFile(chat)
+      if (!comment && !service.isBackgroundChatOpen(chat)) return false
+      const session = service.getSessionByFile(chat) ?? comment
+      if (current === triggers && session)
+        return session.wakeForFileTriggers(changes, {
+          ...batch,
+          current: () => (comment || service.isBackgroundChatOpen(chat) ? batch.current() : []),
+        })
+      return false
     },
     Array.isArray(queued) ? queued : [],
     (pending) => app.saveLocalStorage(pendingKey, pending)

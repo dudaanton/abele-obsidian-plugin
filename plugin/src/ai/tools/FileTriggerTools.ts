@@ -18,7 +18,7 @@ export function createFileTriggerTools(owner?: ChatSession): AgentTool[] {
       name: 'set_file_trigger',
       label: 'Watch files',
       description:
-        'Wake this chat when vault files change. Use vault-relative files, folders ending in /, or globs with *, ** and ?. Wakes use this chat’s current vault access.',
+        'Wake this open chat when vault files change. Closing its tab pauses the watches until resumed. Use vault-relative files, folders ending in /, or globs with *, ** and ?. Wakes use this chat’s current vault access.',
       parameters: {
         type: 'object',
         properties: { paths: { type: 'array', items: { type: 'string' } } },

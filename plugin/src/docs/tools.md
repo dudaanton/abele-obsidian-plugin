@@ -1754,8 +1754,8 @@ In Background activity → Background tasks, Stop clears Start with Obsidian.
 The chat's Tools list marks a script whose listener is running here; choosing Off there stops
 it the same way.
 Approval covers the displayed script revision. A changed revision requires a new
-approval. Start resumes this device's saved position. Closing the tab leaves the listener
-running. Hiding the chat folder stops it. A copy has no subscription. Changing
+approval. Start resumes this device's saved position. Closing the chat tab stops the listener and turns off Start with Obsidian.
+Reopen the chat and press Start to continue from its saved position. Hiding the chat folder stops it. A copy has no subscription. Changing
 branches pauses it. Reopen the original branch to resume. Registering the same
 subscription on a branch without the original setup discards the old local backlog,
 even if setup is then interrupted. The service must redeliver unconfirmed items

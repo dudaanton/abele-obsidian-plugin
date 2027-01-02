@@ -185,3 +185,31 @@ it.each([
     backgroundCommandEntries.value = []
   }
 })
+
+it('groups paused watches separately and keeps their resume action', async () => {
+  const chat = 'Chats/sample.abchat'
+  fileTriggerEntries.value = [
+    { id: 'active', chat, paths: ['active.md'], createdAt: 0 },
+    { id: 'paused', chat, paths: ['paused.md'], createdAt: 0, paused: true },
+  ]
+  const wrapper = mount(FileTriggerIndicator, {
+    props: { chat },
+    global: { stubs: { Modal: { template: '<div><slot /></div>' } } },
+  })
+  try {
+    expect(
+      wrapper
+        .findAll('.abele-file-trigger-indicator .clickable-icon')
+        .map((icon) => [icon.attributes('aria-label'), icon.text()])
+    ).toEqual([
+      ['File triggers (1)', '1'],
+      ['Stopped or paused: 1', '1'],
+    ])
+    await wrapper.get('[aria-label="Stopped or paused: 1"]').trigger('click')
+    expect(wrapper.getComponent(Modal).text()).toContain('Paused file watches')
+    expect(wrapper.get('[aria-label="Resume file trigger"]').exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    fileTriggerEntries.value = []
+  }
+})

@@ -107,6 +107,15 @@
   "chat.backgroundStorageFull": {
     "englishHash": "4a514cd7c35746a35350fb24a83d31dfdc83e24c76dadcce4d153a33e92f3ef0"
   },
+  "chat.backgroundStopped": {
+    "englishHash": "a79ea53ace01a02474b8c808a9ae7a5fe42bc04bfeed5b8c7f8962bf15ea07b7"
+  },
+  "chat.backgroundStoppedCount": {
+    "englishHash": "0d3bd1f681abdfadcf428d7f6e658b8ba2ef9865cd913a21e13709ca982cb254"
+  },
+  "chat.fileTriggersStopped": {
+    "englishHash": "98a016659ef51f424f5ed2c3b91f37a2ac5b8a4d82b3c3f387128a0801d1a287"
+  },
   "chat.backgroundTasks": {
     "englishHash": "bbf7b03b1ce36e24a26da011d7e5d7be23871db8b5eae14789385fca86500af8"
   },

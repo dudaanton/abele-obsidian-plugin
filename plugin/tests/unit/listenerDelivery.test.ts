@@ -152,3 +152,42 @@ it('reads from the beginning after confirming a partially read item', async () =
     text: JSON.stringify({ id: '0', data: 'two' }),
   })
 })
+
+it('keeps listener position and command output through a durable chat pause', async () => {
+  const open = fixture()
+  const tasks = open()
+  await tasks.registerListener('listener', 'chat', command, definition)
+  await tasks.receivePage('listener', undefined, page('first'))
+  await tasks.registerCommand(
+    'command',
+    'chat',
+    { wake: 'completion' },
+    { ...command, scriptTool: undefined },
+    0
+  )
+  await tasks.pauseChat('chat')
+  await open().ingest('command', 0, 1, [{ kind: 'exit', code: 0 }])
+  await open().resume('chat', false)
+  expect(await open().claim('chat')).toBeUndefined()
+  expect(await open().commands('chat')).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: 'command',
+        terminal: { kind: 'exit', code: 0 },
+        hasPending: true,
+      }),
+      expect.objectContaining({
+        id: 'listener',
+        command: expect.objectContaining({ stopRequested: true }),
+        listener: expect.objectContaining({ autoStart: false, received: 'first' }),
+      }),
+    ])
+  )
+  await open().setListener('listener', { paused: false })
+  await open().resume('chat')
+  expect(await open().deliver('chat', { admit: async () => true })).toBe(true)
+  expect(await open().nextConfirmation('listener')).toBe('first')
+  expect(await open().claim('chat')).toMatchObject({ taskIds: ['command'] })
+  expect(await open().deliver('chat', { admit: async () => true })).toBe(true)
+  expect(await open().claim('chat')).toBeUndefined()
+})

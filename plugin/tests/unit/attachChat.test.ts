@@ -551,10 +551,14 @@ it('loads a listener without adding a tab and reuses the same session when opene
   await session!.saveForRelease()
 })
 
-it('restores a closed listener silently and delivers saved items while polling is offline', async () => {
+it('keeps a closed listener stopped on startup and delivers its saved items after Start', async () => {
   const { IDBFactory } = await import('fake-indexeddb')
-  const { startVaultBackgroundCommands, vaultBackgroundCommands, hasRunningListener } =
-    await import('@/automations/VaultBackgroundCommands')
+  const {
+    startVaultBackgroundCommands,
+    vaultBackgroundCommands,
+    hasRunningListener,
+    restartListener,
+  } = await import('@/automations/VaultBackgroundCommands')
   const { ListenerHttpError } = await import('@/automations/runListener')
   const { ScriptService } = await import('@/scripting/ScriptService')
   vi.stubGlobal('indexedDB', new IDBFactory())
@@ -601,24 +605,38 @@ it('restores a closed listener silently and delivers saved items while polling i
     stop()
     const blocked = await service.loadListenerChat(await seedChat('Unwritable inbox'))
     const save = vi.spyOn(blocked!, 'saveForRelease').mockRejectedValue(new Error('File replaced'))
-    stop = start()
+    stop = startVaultBackgroundCommands(
+      GlobalStore.getInstance().app,
+      () => true,
+      service.savedBackgroundChatPaths()
+    )
+    await vi.waitFor(
+      async () => {
+        expect((await vaultBackgroundCommands().commands())[0]).toMatchObject({
+          observedState: 'paused',
+          pendingCount: 1,
+          listener: { autoStart: false, received: '1' },
+        })
+      },
+      { timeout: 5000 }
+    )
+    expect(service.tabOrder.value).toEqual(tabs)
+    expect(execute).not.toHaveBeenCalled()
+    expect(wake).not.toHaveBeenCalled()
+    expect(hasRunningListener(chat)).toBe(false)
+    await service.openChatFile(file)
+    expect(execute).not.toHaveBeenCalled()
+    await restartListener('sample')
     await vi.waitFor(() => expect(wake).toHaveBeenCalled(), { timeout: 5000 })
     expect((await vaultBackgroundCommands().commands())[0].observedState).toBe('listener_offline')
-    expect(service.tabOrder.value).toEqual(tabs)
     expect(save).toHaveBeenCalled()
-    expect(blocked?.isDestroyed).toBe(false)
-    expect(hasRunningListener(chat)).toBe(true)
-    const hidden = service.getSessionByFile(file.path)
-    await service.openChatFile(file)
-    await service.closeTab(hidden!.id)
-    expect(service.getSessionByFile(file.path)).toBe(hidden)
-    expect(hidden?.isDestroyed).toBe(false)
-    await vaultBackgroundCommands().stopCommand(chat, 'sample')
-    expect(hasRunningListener(chat)).toBe(false)
-    await vi.waitFor(() => expect(hidden?.isDestroyed).toBe(true), { timeout: 3500 })
+    const reopened = service.getSessionByFile(file.path)
     expect(blocked?.isDestroyed).toBe(false)
     save.mockRestore()
     await vi.waitFor(() => expect(blocked?.isDestroyed).toBe(true), { timeout: 3500 })
+    await service.closeTab(reopened!.id)
+    expect(reopened?.isDestroyed).toBe(true)
+    expect(hasRunningListener(chat)).toBe(false)
   } finally {
     stop()
     vi.unstubAllGlobals()

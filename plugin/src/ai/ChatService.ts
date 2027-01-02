@@ -1,5 +1,9 @@
 import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
-import { hasRunningListener } from '@/automations/VaultBackgroundCommands'
+import {
+  hasActiveChatBackground,
+  pauseChatBackground,
+  hasRunningListener,
+} from '@/automations/VaultBackgroundCommands'
 import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
@@ -287,19 +291,17 @@ export class ChatService {
    * that should not pull the cursor out of the note somebody is opening the app to.
    */
   async newTab(): Promise<string | null> {
-    const intent = this.presentations.begin('new-tab', false)
     const idle = (session: ChatSession) =>
       this.tabOrder.value.includes(session.id) &&
-      !hasRunningListener(session.delegationParentId) &&
+      !hasActiveChatBackground(session.delegationParentId, session.currentChatFile.value?.path) &&
       session.id !== this.activeTabId.value &&
       session.kind === 'chat' &&
       session.canCloseIdleTab &&
       !this.fileLoads.isLoading(session) &&
       !this.tabReservations.has(session) &&
       !this.childTabs(session.id).length
-    let candidate: ChatSession | undefined
     if (!this.canCreateTab) {
-      candidate = [...this.sessions.values()]
+      const candidate = [...this.sessions.values()]
         .filter(idle)
         .sort((a, b) => (this.tabUse.get(a.id) ?? 0) - (this.tabUse.get(b.id) ?? 0))[0]
       if (!candidate) {
@@ -308,22 +310,22 @@ export class ChatService {
       }
       try {
         await this.saveForRelease(candidate)
+        if (this.sessions.get(candidate.id) !== candidate || !idle(candidate)) {
+          new Notice(ChatService.TABS_FULL)
+          return null
+        }
+        await this.closeTab(candidate.id)
       } catch (error) {
         new Notice(String(error))
         return null
       }
     }
+    const intent = this.presentations.begin('new-tab', false)
     return (
       this.presentations.apply(intent, () => {
-        // Saving yields to navigation, new turns and other + requests. Recheck atomically.
         if (!this.canCreateTab) {
-          if (!candidate || this.sessions.get(candidate.id) !== candidate || !idle(candidate)) {
-            new Notice(ChatService.TABS_FULL)
-            return null
-          }
-          this.rememberClosed(candidate)
-          candidate.destroy()
-          this.dropTabNow(candidate.id)
+          new Notice(ChatService.TABS_FULL)
+          return null
         }
         this.tabSelectionRevision++
         const id = this.createTabNow()
@@ -589,6 +591,21 @@ export class ChatService {
     )
   }
 
+  private readonly closingBackgroundPaths = new Set<string>()
+
+  savedBackgroundChatPaths(): ReadonlySet<string> {
+    return this.layout.savedChatPaths()
+  }
+
+  isBackgroundChatOpen(path: string): boolean {
+    if (this.disposed || this.closingBackgroundPaths.has(path)) return false
+    return (
+      this.tabOrder.value.some(
+        (id) => this.sessions.get(id)?.currentChatFile.value?.path === path
+      ) || this.savedBackgroundChatPaths().has(path)
+    )
+  }
+
   async closeTab(tabId: string, visited = new Set<string>()): Promise<void> {
     if (visited.has(tabId)) return
     visited.add(tabId)
@@ -641,19 +658,19 @@ export class ChatService {
 
     const intent = this.presentations.begin(session.currentChatFile.value?.path ?? tabId, false)
     this.rememberClosed(session)
-    if (!hasRunningListener(session.delegationParentId)) await session.stopReplyForClose()
-    await this.saveForRelease(session)
-    this.presentations.apply(intent, () => {
-      if (this.sessions.get(tabId) !== session || session.isDestroyed) return
-      const keep = hasRunningListener(session.delegationParentId)
-      if (keep) session.abandonForms('chat-closed')
-      else session.destroy()
-      this.dropTabNow(tabId)
-      if (keep) {
-        this.sessions.set(session.id, session)
-        this.listenerSessions.add(session)
-      }
-    })
+    if (parentPath) this.closingBackgroundPaths.add(parentPath)
+    try {
+      if (parentPath) await pauseChatBackground(session.delegationParentId, parentPath)
+      await session.stopReplyForClose()
+      await this.saveForRelease(session)
+      await this.presentations.applyAsync(intent, () => {
+        if (this.sessions.get(tabId) !== session || session.isDestroyed) return
+        session.destroy()
+        this.dropTabNow(tabId)
+      })
+    } finally {
+      if (parentPath) this.closingBackgroundPaths.delete(parentPath)
+    }
     // A tab can close before its file reaches the history index. Replace the live tree entry
     // with the saved file now, including its persisted discussion parent.
     if (this.chatTree)

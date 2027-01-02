@@ -452,7 +452,7 @@ it('finds listener controls in the drawer and suspends both app and drawer docum
       source.indexOf('await chats.revealSidebar'),
       source.indexOf('\n    }\n    return true\n   })()')
     )
-    .replace('${modalDismiss.toString()}', modalDismiss.toString())
+    .replaceAll('${modalDismiss.toString()}', modalDismiss.toString())
   const drawer = document.implementation.createHTMLDocument()
   const main = document.implementation.createHTMLDocument()
   const panel = drawer.body.appendChild(drawer.createElement('div'))

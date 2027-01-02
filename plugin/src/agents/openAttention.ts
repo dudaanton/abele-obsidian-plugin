@@ -1,3 +1,4 @@
+import { hasActiveChatBackground } from '@/automations/VaultBackgroundCommands'
 import { Notice, TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import type { ChatSession } from '@/ai/ChatSession'
@@ -138,6 +139,10 @@ function chooseTab(): Promise<boolean> {
         label: chats.getPresentation(id)?.label.value || t('streamB.chat.460b3a'),
         waiting:
           !!local && (local.pendingToolCalls.value.length > 0 || !!local.pendingQuestions.value),
+        background: hasActiveChatBackground(
+          local?.delegationParentId,
+          local?.currentChatFile.value?.path
+        ),
         working: !!local?.isStreaming.value,
         at: last?.timestamp,
       }

@@ -4712,3 +4712,11 @@ and shows the path. **Delete originals** checks the live file against the record
 fingerprints and keeps copies with a pending write or restore. It removes only the
 listed pairs that pass these checks, then prunes empty directories. An unsupported storage flush falls back
 to readback verification. A write failure stops the batch and shows the copy's location.
+
+## Background work in local chats
+
+Closing a chat tab stops its listener and pauses file watches, HTTP polls, and
+automatic wakes. Running commands, scripts, and one-shot requests can finish and
+keep their output. Background work never opens a closed chat. Reopen the chat
+and use Start or Resume to continue. On startup, automatic work resumes only
+for chats saved in the device's open tabs and only if the work is still enabled.

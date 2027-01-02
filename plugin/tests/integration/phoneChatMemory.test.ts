@@ -378,7 +378,7 @@ it.each([true, false])(
   30000
 )
 
-it('retains a file wake until the large phone chat opens', async () => {
+it('retains a file wake until the large phone chat opens and its watch resumes', async () => {
   const { app, file, path } = fixture()
   AbeleConfig.getInstance().ai.enabled = true
   const chats = ChatService.getInstance()
@@ -386,16 +386,21 @@ it('retains a file wake until the large phone chat opens', async () => {
   vi.useFakeTimers()
   const stop = startVaultFileTriggers(app)
   try {
-    vaultFileTriggers().add(path, ['Sample/'])
+    const { id } = vaultFileTriggers().add(path, ['Sample/'])
     vaultFileTriggers().receive({ kind: 'modified', path: 'Sample/item.md' }, [])
     await vi.advanceTimersByTimeAsync(1200)
     expect(open).not.toHaveBeenCalled()
+    vaultFileTriggers().pauseChat(path)
     const wake = vi.fn(async () => [])
     vi.spyOn(chats, 'getSessionByFile').mockReturnValue({
       currentChatFile: { value: file },
       wakeForFileTriggers: wake,
     } as unknown as ChatSession)
+    vi.spyOn(chats, 'isBackgroundChatOpen').mockReturnValue(true)
     await vi.advanceTimersByTimeAsync(1500)
+    expect(wake).not.toHaveBeenCalled()
+    vaultFileTriggers().resume(path, id)
+    await vi.advanceTimersByTimeAsync(2500)
     expect(wake).toHaveBeenCalledOnce()
   } finally {
     stop()
@@ -536,8 +541,9 @@ it('keeps command output pending until the large phone discussion has an owner',
       { kind: 'stdout', text: 'Sample' },
       { kind: 'exit', code: 0 },
     ])
-    const poll = vi.spyOn(service, 'getAllSessions')
-    await vi.waitFor(() => expect(poll).toHaveBeenCalled(), { timeout: 3000 })
+    await vi.waitFor(async () => expect((await tasks.commands())[0].wakePaused).toBe(true), {
+      timeout: 3000,
+    })
     expect(open).not.toHaveBeenCalled()
     expect((await tasks.commands())[0].hasPending).toBe(true)
     const wake = vi.fn(async () => true)
@@ -548,6 +554,8 @@ it('keeps command output pending until the large phone discussion has an owner',
       getToolMode: () => 'auto',
       wakeForBackgroundTasks: wake,
     } as unknown as ChatSession)
+    vi.spyOn(service, 'isBackgroundChatOpen').mockReturnValue(true)
+    await tasks.resume('owner')
     await vi.waitFor(async () => expect((await tasks.commands())[0].hasPending).toBe(false), {
       timeout: 3500,
     })
@@ -2165,7 +2173,7 @@ it('retries an archived listener, saves completion and recovers it outside the w
   }
 }, 30000)
 
-it('restores a silent listener through paging and waits for pending appends before release', async () => {
+it('restores a listener for a saved tab through paging and waits for pending appends before release', async () => {
   const { session, app, file, path, ask } = await reviewFixture()
   Object.assign(app.workspace, { containerEl: document.body })
   const service = ChatService.getInstance()
@@ -2183,6 +2191,7 @@ it('restores a silent listener through paging and waits for pending appends befo
       },
       { script: 'sample.js', revision: 'v1', params: {}, device: 'sample' }
     )
+    app.saveLocalStorage('abele-agent-tabs', { tabs: [{ chatFilePath: path }], activeIndex: 0 })
     const tabs = [...service.tabOrder.value]
     await restartListener('sample', false)
     const chat = service.getSessionByFile(path)!

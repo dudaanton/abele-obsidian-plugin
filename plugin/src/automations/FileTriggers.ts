@@ -187,6 +187,14 @@ export class FileTriggers {
     this.update(this.entries.map((entry) => (entry.chat === chat ? { ...entry, ownerId } : entry)))
   }
 
+  pauseChat(chat: string): void {
+    if (this.entries.some((entry) => entry.chat === chat && !entry.paused))
+      this.update(
+        this.entries.map((entry) => (entry.chat === chat ? { ...entry, paused: true } : entry))
+      )
+    this.savePendingNow()
+  }
+
   resume(chat: string, id: string): void {
     this.update(
       this.entries.map((entry) =>
@@ -195,6 +203,8 @@ export class FileTriggers {
           : entry
       )
     )
+    const pending = this.pending.get(chat)
+    if (pending && !pending.running && pending.timer === undefined) this.schedule(pending, 500)
   }
 
   userMessage(chat: string): void {
@@ -314,11 +324,15 @@ export class FileTriggers {
         })
       },
     }
+    const current = batch.current()
+    const attempted = new Map(current.map(({ event, triggers }) => [event, new Set(triggers)]))
     let retry = false
     let delay = 500
     try {
-      const current = batch.current()
-      if (!current.length) return
+      if (!current.length) {
+        delay = 0
+        return
+      }
       const delivered = await this.wake(
         chat,
         current.map(({ event }) => event),
@@ -365,9 +379,17 @@ export class FileTriggers {
     } finally {
       pending.running = false
       if (!this.stopped) {
+        const paused = new Set(
+          this.entries.filter((entry) => entry.chat === chat && entry.paused).map(({ id }) => id)
+        )
         if (!retry)
           for (const [key, change] of snapshot) {
-            if (pending.changes.get(key) === change) pending.changes.delete(key)
+            if (pending.changes.get(key) !== change) continue
+            const triggers = change.triggers.filter(
+              (id) => paused.has(id) && !attempted.get(change.event)?.has(id)
+            )
+            if (triggers.length) pending.changes.set(key, { ...change, triggers })
+            else pending.changes.delete(key)
           }
         if (pending.changes.size) {
           pending.started = Date.now()

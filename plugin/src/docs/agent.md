@@ -345,3 +345,11 @@ another device can be read but not rewound there.
 Moving a file back does not touch the notes that link to it. When notes the rewind leaves alone
 link to its present name, the dialog names them on that file's row before anything is put back:
 their links will need mending by hand.
+
+## Background work in local chats
+
+Closing a chat tab stops its listener and pauses file watches, HTTP polls, and
+automatic wakes. Running commands, scripts, and one-shot requests can finish and
+keep their output. Background work never opens a closed chat. Reopen the chat
+and use Start or Resume to continue. On startup, automatic work resumes only
+for chats saved in the device's open tabs and only if the work is still enabled.

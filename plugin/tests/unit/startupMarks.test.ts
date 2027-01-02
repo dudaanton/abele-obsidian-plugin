@@ -42,6 +42,8 @@ describe('startup mark boundaries', () => {
         markLoad: (name: string) => events.push(name),
         primeVaultMutationEvents: () => events.push('vault epoch events'),
         beginStartup: noop,
+        pauseClosedVaultFileWatches: noop,
+        ChatService: { getInstance: () => ({ savedBackgroundChatPaths: () => new Set() }) },
         startVaultFileTriggers: () => {
           events.push('file triggers')
           return noop

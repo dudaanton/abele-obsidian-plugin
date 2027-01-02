@@ -1,3 +1,4 @@
+import { fileTriggerEntries, pauseVaultFileWatches } from './VaultFileTriggers'
 import type { ChatSession } from '@/ai/ChatSession'
 import { ScriptService } from '@/scripting/ScriptService'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -93,6 +94,7 @@ export async function restartListener(id: string, interactive = true) {
     if (!(file instanceof TFile) || (!pageOpenChat(file) && (await deferRecovery(app, file))))
       throw new Error('Missing chat')
     const service = ChatService.getInstance()
+    if (!service.isBackgroundChatOpen(file.path)) return
     const session = await service.loadListenerChat(file)
     if (!session || session.delegationParentId !== task.chat)
       throw new Error('Listener owner changed')
@@ -119,10 +121,15 @@ export async function restartListener(id: string, interactive = true) {
       throw new Error('Listener script unavailable')
     if (registry !== tasks || !current()) return
     const latest = (await tasks.commands()).find((t) => t.id === id)
-    if (!latest?.listener || (!interactive && latest.command?.stopRequested)) return
+    if (
+      !latest?.listener ||
+      !service.isBackgroundChatOpen(file.path) ||
+      (!interactive && latest.command?.stopRequested)
+    )
+      return
     await tasks.setListener(id, { state: 'listener_starting', paused: false })
     if (interactive) await resumeVaultBackgroundWakes(task.chat)
-    if (registry === tasks)
+    if (registry === tasks && current() && service.isBackgroundChatOpen(file.path))
       launchListener(
         session,
         app,
@@ -260,6 +267,42 @@ export function attachBackgroundHttp(
     })
 }
 
+export function hasActiveChatBackground(
+  chat: string | undefined,
+  path: string | undefined
+): boolean {
+  return (
+    hasRunningListener(chat) ||
+    backgroundCommandEntries.value.some(
+      (task) =>
+        task.chat === chat &&
+        !task.hidden &&
+        !task.terminal &&
+        !task.wakePaused &&
+        !task.command?.stopRequested &&
+        task.observedState !== 'http_paused'
+    ) ||
+    fileTriggerEntries.value.some((entry) => entry.chat === path && !entry.paused)
+  )
+}
+
+export async function pauseChatBackground(chat: string | undefined, path: string): Promise<void> {
+  const results = await Promise.allSettled([
+    Promise.resolve().then(() => pauseVaultFileWatches(path)),
+    (chat ? registry?.pauseChat(chat) : undefined)?.then((polls) => {
+      for (const id of polls) activeHttp.get(id)?.controller.abort('suspended-replay')
+    }),
+  ])
+  for (const [id, owner] of activeListeners) {
+    if (owner.chat !== chat) continue
+    activeScripts.get(id)?.abort('stopped')
+    activeListeners.delete(id)
+  }
+  for (const result of results)
+    if (result.status === 'rejected')
+      console.error('[Abele] Could not pause chat background activity', result.reason)
+}
+
 export function pauseBackgroundWakes(chat: string): void {
   void registry
     ?.pause(chat)
@@ -268,7 +311,7 @@ export function pauseBackgroundWakes(chat: string): void {
 
 export function resumeBackgroundWakes(chat: string): void {
   void registry
-    ?.resume(chat)
+    ?.resume(chat, false)
     .catch((error) => console.error('[Abele] Could not reset background wake pacing', error))
 }
 
@@ -285,7 +328,11 @@ export function vaultBackgroundCommands(): BackgroundTasks {
   return registry
 }
 
-export function startVaultBackgroundCommands(app: App, ready = () => true): () => void {
+export function startVaultBackgroundCommands(
+  app: App,
+  ready = () => true,
+  savedOpen?: ReadonlySet<string>
+): () => void {
   const key = 'abele-background-inbox-id'
   let id = app.loadLocalStorage(key) as string | null
   if (!id) {
@@ -326,9 +373,12 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   // Capture only pre-existing registrations. A new interactive setup must finish
   // registration and script approval before any supervisor can run it.
   const cold = new Set<string>()
-  void store
+  const restoredClosed = new Map<string, string>()
+  const initialize = store
     .update((state) => {
       for (const [id, task] of state.tasks) {
+        const path = task.command?.path
+        if (savedOpen && path && !savedOpen.has(path)) restoredClosed.set(task.chat, path)
         if (!task.listener || !task.command) continue
         task.command.stopRequested = !task.listener.autoStart
         task.observedState = task.listener.autoStart ? 'listener_starting' : 'paused'
@@ -356,10 +406,31 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   document.addEventListener('visibilitychange', visibility)
   let polling = false
   const delivering = new Set<string>()
+  let reconciled = false
   const poll = async () => {
     if (polling || registry !== tasks) return
     polling = true
     try {
+      await initialize
+      if (!ready() || registry !== tasks) {
+        if (registry === tasks) schedule()
+        return
+      }
+      const service = ChatService.getInstance()
+      if (!reconciled) {
+        if (!savedOpen) {
+          for (const task of await tasks.commands()) {
+            const path = task.command?.path
+            if (path && !service.isBackgroundChatOpen(path)) restoredClosed.set(task.chat, path)
+          }
+        }
+        for (const [chat, path] of restoredClosed) {
+          if (registry !== tasks) return
+          await pauseChatBackground(chat, path)
+        }
+        restoredClosed.clear()
+        reconciled = true
+      }
       const commands = await tasks.commands()
       publish(commands)
       if (
@@ -377,8 +448,12 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       for (const task of commands) {
         const source = task.command
         if (task.listener) {
-          if (!ready() || !AbeleConfig.getInstance().ai.enabled || !source?.path) continue
-          const service = ChatService.getInstance()
+          if (
+            !AbeleConfig.getInstance().ai.enabled ||
+            !source?.path ||
+            !service.isBackgroundChatOpen(source.path)
+          )
+            continue
           if (service.folders.isHidden(service.folders.folderOf(source.path))) {
             if (!source.stopRequested) await tasks.stopCommand(task.chat, task.id)
             continue
@@ -424,6 +499,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             if (active) active.controller.abort('stopped')
             else await finishHttp(tasks, task.id, 0)
           } else if (!activeHttp.has(task.id)) {
+            if (!source.path || !service.isBackgroundChatOpen(source.path)) continue
             if (task.observedState === 'http_paused') continue
             const current = await tasks.checkpoint(task.id)
             if (
@@ -510,23 +586,15 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         void (async () => {
           const service = ChatService.getInstance()
           const path = delegationIdentityPath(task.chat) ?? source.path
+          if (!service.isBackgroundChatOpen(path)) return
           let session =
-            service
-              .getAllSessions()
-              .find((candidate) => candidate.delegationParentId === task.chat) ??
+            service.getSessionByFile(path) ??
             (Platform.isPhone ? CommentService.getInstance().getSessionByFile(path) : null)
           if (!session) {
             const file = app.vault.getAbstractFileByPath(path)
-            if (
-              !(file instanceof TFile) ||
-              (!task.listener && !service.canCreateTab) ||
-              ((!task.listener || !pageOpenChat(file)) && (await deferRecovery(app, file)))
-            )
-              return
-            if (task.listener) await service.loadListenerChat(file)
-            else await service.openChatFile(file, () => registry === tasks)
-            session = service.getSessionByFile(file.path)
+            if (file instanceof TFile) session = await service.loadListenerChat(file)
           }
+          if (!service.isBackgroundChatOpen(path)) return
           if (registry !== tasks || !session || session.delegationParentId !== task.chat) return
           const current = session
           await current.prepareBackgroundBranch()
@@ -570,6 +638,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
               admit(owner, batch) {
                 const verify = () =>
                   registry === tasks &&
+                  service.isBackgroundChatOpen(path) &&
                   current.delegationParentId === owner &&
                   !NodeService.hasPendingManagerApproval(owner) &&
                   (batch.taskIds?.every(canDeliver) ?? false)

@@ -1723,8 +1723,8 @@ export class ChatSession
 
   /**
    * Ends a reply that is being written, as Stop does, so a closing tab saves the text shown.
-   * What is queued stays with the chat, and background wakes are not paused: nobody asked for
-   * the chat to stop, only for its tab to go. Saving waits for the stopped reply to settle.
+   * Queued messages stay with the chat. The tab service pauses its background activity.
+   * Saving waits for the stopped reply to settle.
    */
   async stopReplyForClose(): Promise<void> {
     if (!this.isStreaming.value || !(this.streamingContent.value || this.streamingThinking.value))

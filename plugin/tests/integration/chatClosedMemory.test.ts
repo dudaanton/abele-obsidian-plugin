@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { attachHostRunObservation, hostRunObservation } from '@/ai/tools/node/hostRunControls'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
@@ -57,6 +57,37 @@ it('collects a compacted chat and its transcript after closing the tab', async (
     }
     expect(closed.map((ref) => ref.deref() === undefined)).toEqual(Array(9).fill(true))
   } finally {
+    service.destroy()
+  }
+})
+
+it('closes and keeps the transcript when persisting a watch pause fails', async () => {
+  const app = useVault([])
+  const config = AbeleConfig.getInstance()
+  config.ai = { ...DEFAULT_AI_SETTINGS, chatFolder: 'SampleChats', chatHistory: [] }
+  await app.vault.createFolder('SampleChats')
+  const service = ChatService.getInstance()
+  const { startVaultFileTriggers, vaultFileTriggers } = await import(
+    '@/automations/VaultFileTriggers'
+  )
+  const stop = startVaultFileTriggers(app as never)
+  try {
+    const id = service.createTab()
+    const session = service.getSession(id)!
+    await session.addUserNote('Sample opening')
+    await session.saveForRelease()
+    const path = session.currentChatFile.value!.path
+    vaultFileTriggers().add(path, ['sample.md'])
+    const pause = vi.spyOn(vaultFileTriggers(), 'pauseChat').mockImplementationOnce(() => {
+      throw new Error('Sample storage failure')
+    })
+    await service.closeTab(id)
+    expect(pause).toHaveBeenCalledWith(path)
+    expect(service.tabOrder.value).not.toContain(id)
+    expect(app.vault.getAbstractFileByPath(path)).toBeTruthy()
+    expect(session.isDestroyed).toBe(true)
+  } finally {
+    stop()
     service.destroy()
   }
 })
