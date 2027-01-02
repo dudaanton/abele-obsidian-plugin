@@ -81,7 +81,11 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
       expect(result.scrolled.galleryOffset).toBeLessThanOrEqual(3)
       expect(result.scrolled.visibleTextLines).toBeGreaterThan(0)
       expect(result.scrolled.missingTextLines).toBe(0)
-      console.info('Scrolled header controls on screen and in capture', result.scrolled.header)
+      if (fallback) {
+        expect(result.scrolled.header.length).toBeGreaterThanOrEqual(3)
+        for (const control of result.scrolled.header) expect(control.match).toBeGreaterThan(0.55)
+        expect(result.top.ellipsisMatch).toBeGreaterThan(0.55)
+      }
     }
     expect(result.top.missingInk).toBeLessThan(12)
     expect(result.top.clampMismatch).toBeLessThan(0.12)
@@ -300,7 +304,8 @@ function browserScript() {
         let galleryOffset = 0
         let visibleTextLines = 0
         let missingTextLines = 0
-        let header: { reference: number; capture: number }[] = []
+        let header: { reference: number; match: number }[] = []
+        let ellipsisMatch = 0
         let missingInk = 0
         let edgeMismatch = 0
         let clampMismatch = 0
@@ -312,6 +317,17 @@ function browserScript() {
           const expected = await pixels(reference)
           const differs = (i: number) =>
             [0, 1, 2].some((c) => Math.abs(actual[i + c] - expected[i + c]) > 75)
+          const ink = (data: Uint8ClampedArray, i: number) =>
+            data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) < 160
+          const matchingInk = (box: Parameters<typeof scan>[0]) => {
+            const reference = scan(box, (i) => ink(expected, i)).count
+            return {
+              reference,
+              match: reference
+                ? scan(box, (i) => ink(expected, i) && ink(actual, i)).count / reference
+                : 0,
+            }
+          }
           if (name === 'scrolled') {
             const colorBounds = (data: Uint8ClampedArray) => {
               const box = [rect.width, rect.height, -1, -1]
@@ -330,8 +346,6 @@ function browserScript() {
             galleryOffset = Math.max(
               ...colorBounds(actual).map((edge, i) => Math.abs(edge - expectedBox[i]))
             )
-            const ink = (data: Uint8ClampedArray, i: number) =>
-              data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) < 160
             for (const paragraph of root.querySelectorAll('p')) {
               if (!paragraph.textContent?.startsWith('Sample inventory entry ')) continue
               const range = doc.createRange()
@@ -342,18 +356,42 @@ function browserScript() {
               visibleTextLines++
               if (scan(box, (i) => ink(actual, i)).count < referenceInk / 2) missingTextLines++
             }
-            header = Array.from(root.querySelectorAll('.view-header .clickable-icon')).map(
-              (control) => {
-                const box = control.getBoundingClientRect()
-                return {
-                  reference: scan(box, (i) => ink(expected, i)).count,
-                  capture: scan(box, (i) => ink(actual, i)).count,
-                }
-              }
-            )
+            // On the phone, use the actual glyph boxes in the upper corners. The floating
+            // controls need not be descendants of a desktop .view-header .clickable-icon.
+            header = Array.from(root.querySelectorAll('svg'))
+              .map((svg) => svg.getBoundingClientRect())
+              .filter(
+                (box) =>
+                  box.width >= 12 &&
+                  box.height >= 12 &&
+                  box.top >= rect.y &&
+                  box.bottom < rect.y + 110 &&
+                  (box.right < rect.x + 70 || box.left > rect.x + rect.width - 100)
+              )
+              .map(matchingInk)
+              .filter((control) => control.reference > 10)
           } else {
             const clamp = scan(description.getBoundingClientRect(), differs)
             clampMismatch = clamp.total ? clamp.count / clamp.total : 1
+            const line = description.getBoundingClientRect()
+            let lastInk = Math.min(line.right, rect.x + rect.width)
+            while (
+              lastInk > line.left &&
+              !matchingInk({
+                left: lastInk - 1,
+                right: lastInk,
+                top: line.top,
+                bottom: line.bottom,
+              }).reference
+            )
+              lastInk--
+            if (lastInk > line.left)
+              ellipsisMatch = matchingInk({
+                left: lastInk - 9,
+                right: lastInk,
+                top: line.top,
+                bottom: line.bottom,
+              }).match
             const property = root.querySelector(
               '[data-property-key="description"] .metadata-property-value'
             )
@@ -383,6 +421,7 @@ function browserScript() {
           visibleTextLines,
           missingTextLines,
           header,
+          ellipsisMatch,
           color: colored.count,
           overlayColor: overlay
             ? scan(overlay.getBoundingClientRect(), (i) =>

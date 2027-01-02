@@ -1,6 +1,7 @@
 import domtoimage from 'dom-to-image-more'
 import { requestUrl } from 'obsidian'
 import type { VisibleRect } from './ScreenshotTool'
+import { clampedLines, freezeBlockChildren } from './screenshotLayout'
 import { abortable, shownImages } from './screenshotWait'
 
 const placeholder = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -76,6 +77,16 @@ export async function captureScreenshotClone(
   const bounds = el.getBoundingClientRect()
   const remoteClones = new Map<HTMLElement, string>()
   const layoutStyles = new Map<HTMLElement, Map<string, string>>()
+  const clones = new Map<Element, HTMLElement>()
+  const ellipses = new Map<HTMLElement, string>()
+  function styles(node: HTMLElement) {
+    let layout = layoutStyles.get(node)
+    if (!layout) {
+      layout = new Map()
+      layoutStyles.set(node, layout)
+    }
+    return layout
+  }
   return abortable(
     domtoimage.toPng(el, {
       width: rect.width,
@@ -97,26 +108,10 @@ export async function captureScreenshotClone(
           target.style.setProperty(name, css.getPropertyValue(name))
         }
         target.style.textOverflow = css.textOverflow
-        const layout = new Map<string, string>()
-        const clamp = css.getPropertyValue('-webkit-line-clamp')
-        if (Number.parseInt(clamp, 10) > 0) {
-          // Reapply these as a set after computed-style copying. Chromium can serialize
-          // aliases for display and line-clamp that reset the legacy clamping context.
-          for (const name of [
-            'display',
-            '-webkit-box-orient',
-            '-webkit-line-clamp',
-            'overflow-x',
-            'overflow-y',
-            'text-overflow',
-          ]) {
-            layout.set(name, css.getPropertyValue(name))
-          }
-        }
-        if (source.tagName === 'P') {
-          layout.set('margin-block-start', css.marginBlockStart)
-          layout.set('margin-block-end', css.marginBlockEnd)
-        }
+        clones.set(source, target)
+        const layout = styles(target)
+        const lines = clampedLines(source, css)
+        if (lines !== undefined) ellipses.set(target, lines)
         if (css.backdropFilter && css.backdropFilter !== 'none') {
           // The SVG compositor has a different backdrop from the live window.
           layout.set('backdrop-filter', 'none')
@@ -128,7 +123,6 @@ export async function captureScreenshotClone(
           // represent an unrelated, unscrolled position.
           layout.set('scrollbar-width', 'none')
         }
-        if (layout.size) layoutStyles.set(target, layout)
         // Preserve fractional content widths and let inline text keep its natural width.
         if (css.display !== 'inline') target.style.width = css.width
         if (source.tagName === 'IMG') {
@@ -142,23 +136,39 @@ export async function captureScreenshotClone(
             target.setAttribute('src', embedded)
           }
         }
-        if (source.scrollLeft || source.scrollTop) {
-          for (const child of Array.from(target.children)) {
-            if (child.tagName === 'STYLE') continue
-            const style = (child as HTMLElement).style
-            if (style) style.translate = `${-source.scrollLeft}px ${-source.scrollTop}px`
-          }
-        }
       },
       onclone(clone) {
         // The library resolves responsive image attributes after its per-node hook.
         for (const [image, embedded] of remoteClones) image.setAttribute('src', embedded)
+        for (const [source, target] of clones) {
+          if (ellipses.has(target)) continue
+          freezeBlockChildren(
+            source as HTMLElement,
+            target,
+            win,
+            source.getBoundingClientRect(),
+            clones,
+            styles
+          )
+        }
+        for (const [node, lines] of ellipses) {
+          node.textContent = lines
+          const layout = styles(node)
+          layout.set('display', 'block')
+          layout.set('-webkit-line-clamp', 'none')
+          layout.set('white-space', 'pre')
+        }
         for (const [node, layout] of layoutStyles) {
-          for (const [name, value] of layout) node.style.setProperty(name, value)
+          for (const [name, value] of layout) {
+            node.style.removeProperty(name)
+            node.style.setProperty(name, value, 'important')
+          }
         }
         clone.style.width = `${bounds.width}px`
         clone.style.height = `${bounds.height}px`
-        clone.style.translate = `${bounds.left - rect.x}px ${bounds.top - rect.y}px`
+        const x = bounds.left - rect.x
+        const y = bounds.top - rect.y
+        if (x || y) clone.style.translate = `${x}px ${y}px`
       },
     }),
     signal
