@@ -593,15 +593,15 @@ While the cursor is in the chat (in the message box or on the conversation), the
 chat's tabs the way they work a browser's. **Cmd** is **Ctrl** on Windows and Linux; an iPad
 with a keyboard uses **Cmd**.
 
-| Keys                                                       | What they do                                   |
-| ---------------------------------------------------------- | ---------------------------------------------- |
-| **Cmd+W**                                                  | Close the chat tab in front                    |
-| **Cmd+T**                                                  | Start a new chat in a new tab                  |
-| **Cmd+Shift+T**                                            | Reopen the chat tab closed last                |
-| **Cmd+Alt+→** / **Ctrl+Tab** / **Cmd+Shift+]** / **Ctrl+PageDown** | Next chat tab                          |
-| **Cmd+Alt+←** / **Ctrl+Shift+Tab** / **Cmd+Shift+[** / **Ctrl+PageUp** | Previous chat tab                  |
-| **Cmd+1** … **Cmd+8**                                      | Go to that chat tab; **Cmd+9** goes to the last |
-| **Ctrl+C**                                                 | Stop the agent while it is working             |
+| Keys                                                                   | What they do                                    |
+| ---------------------------------------------------------------------- | ----------------------------------------------- |
+| **Cmd+W**                                                              | Close the chat tab in front                     |
+| **Cmd+T**                                                              | Start a new chat in a new tab                   |
+| **Cmd+Shift+T**                                                        | Reopen the chat tab closed last                 |
+| **Cmd+Alt+→** / **Ctrl+Tab** / **Cmd+Shift+]** / **Ctrl+PageDown**     | Next chat tab                                   |
+| **Cmd+Alt+←** / **Ctrl+Shift+Tab** / **Cmd+Shift+[** / **Ctrl+PageUp** | Previous chat tab                               |
+| **Cmd+1** … **Cmd+8**                                                  | Go to that chat tab; **Cmd+9** goes to the last |
+| **Ctrl+C**                                                             | Stop the agent while it is working              |
 
 Closing a tab never deletes the chat: it is saved, stays in the history, and **Cmd+Shift+T**
 brings it back. On the last tab, **Cmd+W** leaves a fresh empty chat; once that tab is already
