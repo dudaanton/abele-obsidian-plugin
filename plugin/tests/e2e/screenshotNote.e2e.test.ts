@@ -28,7 +28,7 @@ function solidBitmap(red: number, green: number, blue: number) {
   return image
 }
 
-async function verify(fallback: boolean, popout = false) {
+async function verify(fallback: boolean, popout = false, late = false) {
   const cover = [26, 160, 96]
   const gallery = [221, 100, 34]
   const server = createServer((request, response) => {
@@ -63,7 +63,7 @@ async function verify(fallback: boolean, popout = false) {
         '(async () => {' +
           SCRIPT +
           '\nreturn run(' +
-          JSON.stringify({ fallback, popout, path, note, shots, cover, gallery }) +
+          JSON.stringify({ fallback, popout, late, path, note, shots, cover, gallery }) +
           ')\n})()'
       )
     )
@@ -80,7 +80,7 @@ async function verify(fallback: boolean, popout = false) {
     expect(result.top.missingInk).toBeLessThan(12)
     expect(result.top.clampMismatch).toBeLessThan(0.12)
     expect(result.top.edgeMismatch).toBeLessThan(0.15)
-    expect(result.scrolled.scroll).toBeGreaterThan(0)
+    if (!late) expect(result.scrolled.scroll).toBeGreaterThan(0)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -129,8 +129,20 @@ function browserScript() {
       }
       const scope = new api.ScopeResolver()
       scope.addFile(file.path)
+      let lateRect: any
+      let lateCoverBox: DOMRect | undefined
       const tool = api.createScreenshotTool(
-        options.fallback ? api.captureScreenshotClone : undefined
+        options.fallback
+          ? api.captureScreenshotClone
+          : options.late
+            ? async (el: HTMLElement, rect: any) => {
+                lateRect = rect
+                lateCoverBox = el
+                  .querySelector('[data-property-key="cover"] img')
+                  ?.getBoundingClientRect()
+                return api.captureScreenshotClone(el, rect)
+              }
+            : undefined
       )
       async function need<T>(find: () => T | undefined): Promise<T> {
         const until = Date.now() + 10000
@@ -193,7 +205,7 @@ function browserScript() {
 
       async function sample(name: string, image: HTMLElement, color: number[], inspect: boolean) {
         const bounds = root.getBoundingClientRect()
-        const rect = {
+        let rect = {
           x: Math.round(Math.max(0, bounds.left)),
           y: Math.round(Math.max(0, bounds.top)),
           width: Math.round(Math.min(win.innerWidth, bounds.right) - Math.max(0, bounds.left)),
@@ -224,6 +236,7 @@ function browserScript() {
           }
         }
         const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
+        if (options.late) rect = lateRect
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
           .split(' (visible area')[0]
@@ -265,7 +278,7 @@ function browserScript() {
           }
           return { count, total }
         }
-        const colored = scan(image.getBoundingClientRect(), (i) =>
+        const colored = scan(lateCoverBox ?? image.getBoundingClientRect(), (i) =>
           color.every((channel, c) => Math.abs(actual[i + c] - channel) <= 5)
         )
         let missingInk = 0
@@ -311,6 +324,21 @@ function browserScript() {
         }
       }
 
+      let coveringTab: any
+      if (options.late) {
+        coveringTab = createTab(app.workspace, 'tab')
+        await app.workspace.revealLeaf(coveringTab)
+        const ready = cover.cloneNode(true) as HTMLImageElement
+        const mount = doc.createComment('Delayed cover')
+        cover.replaceWith(mount)
+        win.setTimeout(() => mount.replaceWith(ready), 400)
+        try {
+          const top = await sample('late', ready, options.cover, false)
+          return { top, scrolled: top }
+        } finally {
+          coveringTab.detach()
+        }
+      }
       const top = await sample('top', cover, options.cover, true)
       scroller.scrollTop = scroller.scrollHeight
       const gallery = await need(
@@ -350,6 +378,12 @@ describe.skipIf(onPhone() || !isObsidianRunning() || !hasTestApi())(
   'visible note screenshot',
   () => {
     it('uses native pixels at the top and after scrolling', () => verify(false), 180_000)
+
+    it(
+      'waits for a cover mounted after showing a hidden note',
+      () => verify(false, false, true),
+      180_000
+    )
 
     it('captures native pixels from the popout renderer', () => verify(false, true), 180_000)
 

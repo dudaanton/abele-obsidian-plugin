@@ -6,7 +6,7 @@ import type { ScopeResolver } from '../ScopeResolver'
 import { appOf, scopeOf } from '../toolContext'
 import { TFile } from 'obsidian'
 import { captureScreenshotClone } from './screenshotClone'
-import { abortable, waitForImages } from './screenshotWait'
+import { abortable, waitForImages, waitForSettledContent } from './screenshotWait'
 import { findScriptView } from './scriptViewLookup'
 import { saveImageToVault } from './imageUtils'
 import dayjs from 'dayjs'
@@ -277,10 +277,6 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
           targetLeaf = workspaceTab(workspace)
           await abortable(targetLeaf.openFile(file), signal)
           workspace.setActiveLeaf(targetLeaf, { focus: true })
-          await waitForPaint(
-            targetLeaf.view.containerEl.ownerDocument.defaultView ?? window,
-            signal
-          )
         } else if (!shown) {
           const target = targetLeaf
           workspace.iterateAllLeaves((leaf) => {
@@ -293,16 +289,13 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
           previousFocus = doc.activeElement as HTMLElement | null
           await abortable(workspace.revealLeaf(targetLeaf), signal)
           workspace.setActiveLeaf(targetLeaf, { focus: false })
-          await waitForPaint(
-            targetLeaf.view.containerEl.ownerDocument.defaultView ?? window,
-            signal
-          )
         }
 
         const el = targetLeaf.view.containerEl
+        if (!shown) await waitForSettledContent(el, () => visibleRect(el), signal)
         let rect = visibleRect(el)
         if (!rect) throw new Error('File is not on screen. Bring its tab into view to capture it.')
-        await waitForImages(el, rect, signal)
+        if (shown) await waitForImages(el, rect, signal)
         rect = visibleRect(el)
         if (!rect) throw new Error('The tab moved off screen while waiting for pictures.')
         const dataUrl = await abortable(capture(el, rect, signal), signal)

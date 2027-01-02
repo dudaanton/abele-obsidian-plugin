@@ -87,3 +87,45 @@ export async function waitForImages(
     listeners.abort()
   }
 }
+
+/** Newly shown views may add embeds after their first paint. */
+export async function waitForSettledContent(
+  el: HTMLElement,
+  visible: () => Parameters<typeof shownImages>[1] | null,
+  signal?: AbortSignal
+) {
+  const win = el.ownerDocument.defaultView ?? window
+  const started = Date.now()
+  let changed = started
+  const observer = new MutationObserver(() => {
+    changed = Date.now()
+  })
+  observer.observe(el, { attributes: true, childList: true, characterData: true, subtree: true })
+  let timer: number | undefined
+  try {
+    await abortable(
+      new Promise<void>((resolve) => {
+        const check = () => {
+          const now = Date.now()
+          const rect = visible()
+          if (
+            now - started >= 4000 ||
+            (now - started >= 500 &&
+              now - changed >= 250 &&
+              rect &&
+              shownImages(el, rect).every((image) => image.complete))
+          ) {
+            resolve()
+          } else {
+            timer = win.setTimeout(check, 50)
+          }
+        }
+        check()
+      }),
+      signal
+    )
+  } finally {
+    observer.disconnect()
+    win.clearTimeout(timer)
+  }
+}

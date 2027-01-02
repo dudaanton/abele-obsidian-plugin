@@ -261,8 +261,14 @@ it.each(['success', 'error', 'abort'])('restores a hidden tab after %s', async (
   previous.el.tabIndex = 0
   previous.el.focus()
 
+  const mounted = vi.fn()
+  if (outcome === 'success') window.setTimeout(() => {
+    hidden.content.append(document.createElement('img'))
+    mounted()
+  }, 400)
   const controller = new AbortController()
   const tool = createScreenshotTool(async (el) => {
+    if (outcome === 'success') expect(mounted).toHaveBeenCalled()
     expect(active).toBe(target)
     expect(el).toBe(hidden.content)
     if (outcome === 'error') throw new Error('Sample capture failure')
