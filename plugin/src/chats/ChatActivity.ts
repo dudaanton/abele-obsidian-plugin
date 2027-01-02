@@ -19,6 +19,7 @@ export interface ChatActivity {
   at?: number
   subject?: string
   excerpt?: string
+  empty?: boolean
   queued: number
   parallelTools?: number
   unread: boolean
@@ -43,12 +44,18 @@ type ActivityInput = Partial<Record<(typeof phases)[number] | 'listening', boole
   Partial<Omit<ChatActivity, 'kind' | 'unread'>> & { seen?: string; identity?: string }
 
 export function chatActivity(input: ActivityInput): ChatActivity {
-  const { at, subject, excerpt, queued = 0, parallelTools, completionId } = input
+  const { at, subject, excerpt, empty, queued = 0, parallelTools, completionId } = input
   const unread = !!completionId && completionId !== input.seen
   const kind =
     phases.find((phase) => input[phase]) ??
-    (queued ? 'queued' : input.listening ? 'listening' : unread ? 'finished' : 'idle')
-  return { kind, at, subject, excerpt, queued, parallelTools, unread, completionId }
+    (queued
+      ? 'queued'
+      : input.listening
+        ? 'listening'
+        : unread || (completionId && !excerpt)
+          ? 'finished'
+          : 'idle')
+  return { kind, at, subject, excerpt, empty, queued, parallelTools, unread, completionId }
 }
 
 export function compactElapsed(at: number | undefined, now: number) {

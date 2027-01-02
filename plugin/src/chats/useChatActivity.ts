@@ -231,6 +231,13 @@ export function useChatActivity(
             ? Object.keys(remote.presentation.value.states).length
             : 0),
         listening: listening.value,
+        empty:
+          runStatus === undefined &&
+          (local
+            ? !local.allMessages.value.length && !local.archivedMessageCount.value
+            : !!remote?.projection.value.session &&
+              !remote.messages.value.length &&
+              !remote.hasOlder.value),
         completionId,
         completionAt: tail.find((message) => message.id === completionId)?.timestamp,
         identity: local?.chatIdentity ?? path.value,

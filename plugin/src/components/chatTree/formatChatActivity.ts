@@ -16,12 +16,12 @@ export function formatChatActivity(activity: ChatActivity): string {
     working: () => t('chatTree.working'),
     queued: () => queue,
     listening: () => t('chatTree.activityListening'),
-    finished: () => t('chatTree.activityFinished'),
-    idle: () => activity.excerpt || t('chatTree.activityEmpty'),
+    finished: () => (!activity.unread && activity.excerpt) || t('chatTree.activityFinished'),
+    idle: () => activity.excerpt || (activity.empty ? t('chatTree.activityEmpty') : ''),
   }
   const detail = ['approval', 'question'].includes(activity.kind)
     ? activity.subject
-    : activity.kind === 'finished'
+    : activity.kind === 'finished' && activity.unread
       ? activity.excerpt
       : undefined
   const parallel =

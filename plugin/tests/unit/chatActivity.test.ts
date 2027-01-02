@@ -22,7 +22,9 @@ it('keeps unread completion independent of the current phase', () => {
     kind: 'working',
     unread: true,
   })
-  expect(chatActivity({ completionId: 'reply', seen: 'reply' }).kind).toBe('idle')
+  expect(chatActivity({ completionId: 'reply', seen: 'reply', excerpt: 'Sample reply' }).kind).toBe(
+    'idle'
+  )
 })
 
 it('clamps clock skew and keeps missing timestamps unknown', () => {
@@ -78,7 +80,7 @@ it('shares a seen result without resolving a live question', () => {
   expect(save).toHaveBeenCalledWith(['sample-reply'])
   index.release('sample-chat')
   const renamed = index.retain('sample-renamed')
-  index.publish('sample-renamed', { completionId: 'sample-reply' })
+  index.publish('sample-renamed', { completionId: 'sample-reply', excerpt: 'Sample reply' })
   expect(renamed.value).toMatchObject({ kind: 'idle', unread: false })
 })
 
@@ -104,7 +106,7 @@ it('retains the first seen result after 256 more acknowledgements and reload', (
 })
 
 it('describes an empty transcript without repeating a title', () => {
-  expect(formatChatActivity(chatActivity({}))).toBe('No messages yet')
+  expect(formatChatActivity(chatActivity({ empty: true }))).toBe('No messages yet')
 })
 
 it('shares a durable watermark across different openings of one chat', () => {
@@ -185,4 +187,19 @@ it('prunes missing conversations only when the pending batch is flushed', () => 
   expect(save).not.toHaveBeenCalled()
   index.flush()
   expect(save).toHaveBeenCalledExactlyOnceWith([['kept', 2, 'kept.abchat']])
+})
+
+it('shows a known completion without transcript text in the ordinary style', () => {
+  const index = new ChatActivityIndex()
+  const row = index.retain('run:sample-helper')
+  index.publish('run:sample-helper', { completionId: 'sample-helper' })
+  expect(row.value.unread).toBe(false)
+  expect(formatChatActivity(row.value)).toBe('Finished')
+  expect(
+    formatChatActivity(chatActivity({ completionId: 'sample-result', seen: 'sample-result' }))
+  ).toBe('Finished')
+})
+
+it('leaves an unknown unloaded conversation blank', () => {
+  expect(formatChatActivity(chatActivity({}))).toBe('')
 })

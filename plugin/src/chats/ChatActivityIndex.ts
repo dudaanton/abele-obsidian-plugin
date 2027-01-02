@@ -129,7 +129,7 @@ export class ChatActivityIndex {
       activity.value = {
         ...current,
         unread: false,
-        kind: current.kind === 'finished' ? 'idle' : current.kind,
+        kind: current.kind === 'finished' && current.excerpt ? 'idle' : current.kind,
       }
     }
   }
