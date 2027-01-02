@@ -1,6 +1,6 @@
 {
   "settings.ai.AgentEditorModal.compactionThreshold": {
-    "englishHash": "e7591a1a368b15a8ee5b33b1c2af5cf0daf560b227c8d474ff4b9bb864933a2c",
+    "englishHash": "8333864a74f5d8e642b23bcba18c15bf6aa040930f41cdf555de3480b403cbd4",
     "context": "Agent editor compaction threshold",
     "reviewedLocales": [
       "ru",
@@ -10,7 +10,7 @@
     ]
   },
   "settings.ai.AgentEditorModal.compactionThresholdHint": {
-    "englishHash": "036aa0532b8a3d3221ae3edd5a2b8c40fa6a2022c5048fa3163faa4a0c74bf70",
+    "englishHash": "2271e8e0f221f8c2251822e2eba09075592b68a86d0e0988f23d10b0e96491e1",
     "context": "Agent editor compaction threshold",
     "reviewedLocales": [
       "ru",

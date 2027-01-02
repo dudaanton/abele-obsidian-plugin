@@ -411,12 +411,11 @@ export function startVaultBackgroundCommands(
     polling = true
     try {
       await initialize
-      if (!ready() || registry !== tasks) {
-        if (registry === tasks) schedule()
-        return
-      }
-      const service = ChatService.getInstance()
-      if (!reconciled && canReconcile()) {
+      if (registry !== tasks) return
+      const service = ready() ? ChatService.getInstance() : undefined
+      // Finalizing local output does not require a restored chat presentation.
+      if (!service) schedule()
+      if (service && !reconciled && canReconcile()) {
         const closed = new Map<string, string>()
         for (const task of await tasks.commands()) {
           const path = task.command?.path
@@ -446,6 +445,7 @@ export function startVaultBackgroundCommands(
         const source = task.command
         if (task.listener) {
           if (
+            !service ||
             !AbeleConfig.getInstance().ai.enabled ||
             !source?.path ||
             !service.isBackgroundChatOpen(source.path)
@@ -496,7 +496,11 @@ export function startVaultBackgroundCommands(
             if (active) active.controller.abort('stopped')
             else await finishHttp(tasks, task.id, 0)
           } else if (!activeHttp.has(task.id)) {
-            if (!source.path || !service.isBackgroundChatOpen(source.path)) continue
+            if (
+              source.http.resumable &&
+              (!source.path || !service?.isBackgroundChatOpen(source.path))
+            )
+              continue
             if (task.observedState === 'http_paused') continue
             const current = await tasks.checkpoint(task.id)
             if (
@@ -507,14 +511,14 @@ export function startVaultBackgroundCommands(
               activeHttp.has(task.id)
             )
               continue
-            if (Platform.isMobileApp && document.hidden) continue
+            if (source.http.resumable && Platform.isMobileApp && document.hidden) continue
             if (source.http.resumable) attachBackgroundHttp(task.id, source.http.resumable, 'GET')
             else
               await finishHttp(tasks, task.id, 1, 'HTTP interrupted. Some output may be missing.')
           }
           continue
         }
-        if (!source?.stream || task.terminal || registry !== tasks) continue
+        if (!service || !source?.stream || task.terminal || registry !== tasks) continue
         try {
           let stopRequested = source.stopRequested
           const session = ChatService.getInstance().getSessionByFile(source.path)
