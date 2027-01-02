@@ -1,4 +1,12 @@
-import { computed, ref, shallowRef, watch, type WatchStopHandle } from 'vue'
+import {
+  computed,
+  ref,
+  shallowRef,
+  watch,
+  type WatchStopHandle,
+  type Ref,
+  type ComputedRef,
+} from 'vue'
 import { Notice, TFile } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatService } from '@/ai/ChatService'
@@ -53,6 +61,7 @@ export class ChatTreeModel implements ChatTreeSource {
   private refreshing: Promise<void> | null = null
   private refreshAgain = false
   private activated = false
+  private includeArchive = false
   private selectedRevision = 0
   requestReveal(): void {
     this.selectedRevision = this.service.tabSelectionVersion
@@ -86,12 +95,13 @@ export class ChatTreeModel implements ChatTreeSource {
 
   private refreshInBackground(): void {
     if (!this.activated) return
-    void this.refresh().catch((error: unknown) =>
+    void this.refresh(this.includeArchive).catch((error: unknown) =>
       console.debug('[Abele] Could not refresh chat navigation', error)
     )
   }
 
-  refresh(): Promise<void> {
+  refresh(includeArchive = true): Promise<void> {
+    this.includeArchive ||= includeArchive
     this.activated = true
     this.refreshAgain = true
     if (this.refreshing) return this.refreshing
@@ -110,18 +120,22 @@ export class ChatTreeModel implements ChatTreeSource {
 
   private async readTree(): Promise<void> {
     const generation = ++this.generation
-    const history = (await ChatStorage.getInstance().refreshHistory()).map((entry) => ({
+    if (!this.includeArchive) return
+    const openPaths = new Set(
+      this.service.tabOrder.value.flatMap((id) => {
+        const path = this.service.getSession(id)?.currentChatFile.value?.path
+        return path ? [path] : []
+      })
+    )
+    const history = (await ChatStorage.getInstance().refreshHistory(openPaths)).map((entry) => ({
       ...entry,
     }))
     const known = new Set(history.map((entry) => entry.path))
-    for (const file of await ChatStorage.getInstance().discussionFiles())
+    for (const file of await ChatStorage.getInstance().discussionFiles(openPaths))
       if (!known.has(file.path)) history.push({ path: file.path, title: '', created: '' })
     const parents: Record<string, string> = {}
     const helpers: Array<{ parent: string; chat: ChatTreeChat }> = []
     const { app } = GlobalStore.getInstance()
-    const openPaths = new Set(
-      this.service.getAllSessions().map((session) => session.currentChatFile.value?.path)
-    )
     const present = new Set(history.map((entry) => entry.path))
     for (const path of this.files.keys()) if (!present.has(path)) this.files.delete(path)
     for (const entry of history) {
@@ -131,10 +145,11 @@ export class ChatTreeModel implements ChatTreeSource {
       let cached = this.files.get(file.path)
       const open = openPaths.has(file.path)
       if (
-        !cached ||
-        cached.mtime !== file.stat.mtime ||
-        cached.size !== file.stat.size ||
-        (cached.open && !open)
+        !open &&
+        (!cached ||
+          cached.mtime !== file.stat.mtime ||
+          cached.size !== file.stat.size ||
+          cached.open)
       ) {
         const storage = ChatStorage.getInstance()
         const committed = await storage.navigationCheckpoint(file)
@@ -165,6 +180,7 @@ export class ChatTreeModel implements ChatTreeSource {
         }
         this.files.set(file.path, cached)
       }
+      if (!cached) continue
       cached.open = open
       entry.title = cached.title || entry.title
       entry.agentId = cached.agentId ?? entry.agentId
@@ -192,6 +208,7 @@ export class ChatTreeModel implements ChatTreeSource {
             id: `run:${run.runId}`,
             title: run.agentName,
             nested: 'helper',
+            runStatus: run.status,
             open: true,
             at: message.timestamp,
             children: [],
@@ -203,7 +220,42 @@ export class ChatTreeModel implements ChatTreeSource {
     })
   }
 
-  readonly root = computed<ChatTreeEntry[]>(() => {
+  private readonly orderTimes = new WeakMap<object, ComputedRef<number | undefined>>()
+
+  private paneOrder(
+    messages: Readonly<Ref<ChatMessage[]>>,
+    working: Readonly<Ref<boolean>>,
+    session?: NonNullable<ReturnType<ChatService['getSession']>>
+  ) {
+    let order = this.orderTimes.get(messages)
+    if (!order) {
+      order = computed(() => {
+        const running = working.value
+        const at = messages.value
+          .slice(-24)
+          .findLast(
+            (message) => message.role === 'user' || (!running && message.role === 'assistant')
+          )?.timestamp
+        const attention = session?.attention.value
+        const waiting = attention?.question?.status === 'waiting' ? attention.question.at : 0
+        return (
+          Math.max(
+            at ?? 0,
+            waiting,
+            attention?.run?.at ?? 0,
+            ...Object.values(attention?.approvals ?? {})
+          ) || undefined
+        )
+      })
+      this.orderTimes.set(messages, order)
+    }
+    return order.value
+  }
+
+  readonly root = computed(() => this.buildRoot(false))
+  readonly paneRoot = computed(() => this.buildRoot(true))
+
+  private buildRoot(persistent: boolean): ChatTreeEntry[] {
     void this.service.folders.revision.value
     const { app } = GlobalStore.getInstance()
     const root: ChatTreeEntry[] = []
@@ -240,23 +292,31 @@ export class ChatTreeModel implements ChatTreeSource {
     for (const path of this.service.folders.paths) ensure(path)
     const byPath = new Map<string, ChatTreeChat>()
     const entries = new Map<string, { chat: ChatTreeChat; path: string; parent?: string }>()
-    for (const info of this.service.listOpenChats()) {
+    const open: Array<{ id: string; title?: string; state?: ChatTreeChat['state'] | 'idle' }> =
+      persistent ? this.service.tabOrder.value.map((id) => ({ id })) : this.service.listOpenChats()
+    for (const info of open) {
       const session = this.service.getSession(info.id)
-      const presentation = this.service.getPresentation(info.id)!
+      const node = this.service.getNodeSession(info.id)
+      const presentation = this.service.getPresentation(info.id)
+      if (!presentation) continue
       const path = session?.currentChatFile.value?.path ?? ''
       const chat: ChatTreeChat = {
         kind: 'chat',
         id: info.id,
         foldId: path || info.id,
-        title: info.title,
+        title: info.title ?? presentation.label.value,
         open: true,
         state: info.state === 'idle' ? undefined : info.state,
-        nested: this.service.getNodeSession(info.id) ? 'node' : undefined,
+        nested: node ? 'node' : undefined,
         at: timeFor(
           path,
-          presentation.messages.value.findLast((message) =>
-            ['user', 'assistant', 'tool-call'].includes(message.role)
-          )?.timestamp ?? (!path ? session?.createdAt : undefined)
+          (persistent
+            ? session
+              ? this.paneOrder(session.messages, session.isStreaming, session)
+              : node?.messages && this.paneOrder(node.messages, node.isStreaming)
+            : presentation.messages.value.findLast((message) =>
+                ['user', 'assistant', 'tool-call'].includes(message.role)
+              )?.timestamp) ?? (!path ? session?.createdAt : undefined)
         ),
         children: [],
       }
@@ -339,6 +399,7 @@ export class ChatTreeModel implements ChatTreeSource {
         title: run.agentName,
         open: true,
         nested: 'helper',
+        runStatus: run.status,
         at: Date.parse(run.created) || 0,
         state: run.status === 'running' ? 'working' : run.status === 'error' ? 'failed' : undefined,
         children: [],
@@ -394,7 +455,7 @@ export class ChatTreeModel implements ChatTreeSource {
     }
     sort(root)
     return root
-  })
+  }
 
   toolFloorFor(folder: string) {
     const modes = { ...(AbeleConfig.getInstance().ai.toolModes ?? DEFAULT_AI_SETTINGS.toolModes) }
@@ -491,12 +552,12 @@ export class ChatTreeModel implements ChatTreeSource {
   moveFolder(path: string, parent: string): void {
     this.run(() => this.service.folders.moveFolder(path, parent))
   }
-  renameFolder(path: string, name?: string): void {
+  renameFolder(path: string, name?: string, renaming = this.renaming): void {
     if (name === undefined) {
-      this.renaming.value = { kind: 'folder', id: path }
+      renaming.value = { kind: 'folder', id: path }
       return
     }
-    this.cancelRename()
+    renaming.value = null
     if (!name.trim()) return
     this.run(() => this.service.folders.rename(path, name))
   }
@@ -543,12 +604,12 @@ export class ChatTreeModel implements ChatTreeSource {
       throw new Error(t('chatTree.missing'))
     return nodes.connection(reference.registrationId).client
   }
-  rename(id: string, name?: string): void {
+  rename(id: string, name?: string, renaming = this.renaming): void {
     if (name === undefined) {
-      this.renaming.value = { kind: 'chat', id }
+      renaming.value = { kind: 'chat', id }
       return
     }
-    this.cancelRename()
+    renaming.value = null
     const title = name.trim()
     if (!title) return
     this.run(async () => {

@@ -799,8 +799,8 @@ export class ChatStorage {
     return this.discussions.findDiscussion(id, passive, onPrepared)
   }
 
-  discussionFiles(): Promise<TFile[]> {
-    return this.discussions.discussionFiles()
+  discussionFiles(skip?: ReadonlySet<string>): Promise<TFile[]> {
+    return this.discussions.discussionFiles(skip)
   }
 
   /** Rebuild from all chat files, not history: unopened and nested discussions count too. */
@@ -2056,8 +2056,8 @@ export class ChatStorage {
     return this.history.getHistory()
   }
 
-  refreshHistory(): Promise<AiChatHistoryEntry[]> {
-    return this.history.refreshHistory()
+  refreshHistory(skip?: ReadonlySet<string>): Promise<AiChatHistoryEntry[]> {
+    return this.history.refreshHistory(skip)
   }
 
   refreshEntry(file: TFile, opened?: ChatMetadata): Promise<void> {

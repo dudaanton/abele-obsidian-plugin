@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatService } from '@/ai/ChatService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -50,6 +51,38 @@ it('does not rescan ordinary archived messages when drawing navigation and node 
     {}
   )
   expect({ helperReads, nodeReads }).toEqual({ helperReads: 0, nodeReads: 0 })
+})
+
+it('keeps the pane structure stable through token bursts without reading the open file', async () => {
+  const app = useVault([{ path: 'SampleChats/Open.abchat', content: '' }])
+  const id = service.createTab()
+  const session = service.getSession(id)!
+  session.currentChatFile.value = app.vault.getAbstractFileByPath(
+    'SampleChats/Open.abchat'
+  ) as TFile
+  await service.folders.waitForInitialLoad()
+  const checkpoint = vi.spyOn(ChatStorage.getInstance(), 'navigationCheckpoint')
+  const history = vi
+    .spyOn(ChatStorage.getInstance(), 'refreshHistory')
+    .mockResolvedValue([
+      { path: 'SampleChats/Open.abchat', title: 'Sample open chat', created: '' },
+    ])
+  try {
+    await service.tree.refresh(false)
+    expect(history).not.toHaveBeenCalled()
+    await service.tree.refresh(true)
+    expect(checkpoint).not.toHaveBeenCalled()
+    session.isStreaming.value = true
+    const before = service.tree.paneRoot.value
+    for (let i = 0; i < 100; i++) {
+      session.streamingContent.value += 'sample '
+      expect(service.tree.paneRoot.value).toBe(before)
+    }
+  } finally {
+    session.isStreaming.value = false
+    history.mockRestore()
+    checkpoint.mockRestore()
+  }
 })
 
 it('records explicitly reopening the selected chat as a new reveal request', () => {

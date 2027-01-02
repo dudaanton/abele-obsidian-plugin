@@ -1,4 +1,5 @@
 import { inject, shallowRef, type InjectionKey, type ShallowRef, type Ref } from 'vue'
+import type { RunStatus } from '@/ai/RunStorage'
 import type { ToolMode } from '@/ai/types'
 
 /**
@@ -23,6 +24,7 @@ export interface ChatTreeChat {
   open: boolean
   /** What it is to the chat above it; a chat of its own when at the top of a folder. */
   nested?: ChatTreeKind
+  runStatus?: RunStatus
   state?: ChatTreeState
   /** Why it is in that state, for the dot's tooltip («Waiting for Firmware docs to answer»). */
   stateNote?: string
@@ -50,7 +52,7 @@ export type ChatTreeEntry = ChatTreeFolder | ChatTreeChat
 export interface ChatTreeSource {
   readonly renaming?: Ref<{ kind: 'chat' | 'folder'; id: string } | null>
   cancelRename?(): void
-  refresh?(): Promise<void>
+  refresh?(includeArchive?: boolean): Promise<void>
   /** The whole tree, newest chats first; reactive. */
   readonly root: { readonly value: ChatTreeEntry[] }
   readonly activeId: { readonly value: string | null }

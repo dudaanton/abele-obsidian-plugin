@@ -73,7 +73,7 @@ export class ChatHistoryIndex {
    * `mtime` is what keeps it cheap: a chat folder is every conversation ever had, and each
    * file is the whole of one. Only a file that has moved on since it was last read is read.
    */
-  async refreshHistory(): Promise<AiChatHistoryEntry[]> {
+  async refreshHistory(skip?: ReadonlySet<string>): Promise<AiChatHistoryEntry[]> {
     const config = AbeleConfig.getInstance()
     const { app } = GlobalStore.getInstance()
 
@@ -119,6 +119,7 @@ export class ChatHistoryIndex {
     let added = 0
     let changed = pruned
     for (const file of files) {
+      if (skip?.has(file.path)) continue
       if (deferChat(file)) {
         const result = await this.previewHistory(file)
         if (result === 'added') added++

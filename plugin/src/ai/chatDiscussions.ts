@@ -135,13 +135,17 @@ export class ChatDiscussions {
   }
 
   /** Metadata-only inventory: one read per changed revision, with no sessions or ownership tie-break. */
-  private async refreshDiscussionIndex(inventory = false): Promise<void> {
+  private async refreshDiscussionIndex(
+    inventory = false,
+    skip?: ReadonlySet<string>
+  ): Promise<void> {
     this.files.watch()
     if (this.discussionScanning) {
       await this.discussionScanning
-      return this.refreshDiscussionIndex(inventory)
+      return this.refreshDiscussionIndex(inventory, skip)
     }
     if (this.discussionIndexComplete && !inventory && !this.discussionDirty.size) return
+    const deferred = new Set<string>()
     const scan = async () => {
       const vault = GlobalStore.getInstance().app.vault
       if (inventory || !this.discussionIndexComplete) {
@@ -156,6 +160,10 @@ export class ChatDiscussions {
       while (this.discussionDirty.size) {
         const path = this.discussionDirty.values().next().value!
         this.discussionDirty.delete(path)
+        if (skip?.has(path)) {
+          deferred.add(path)
+          continue
+        }
         const file = vault.getAbstractFileByPath(path)
         if (!(file instanceof TFile) || file.extension !== 'abchat') {
           this.forgetDiscussionObservation(path)
@@ -223,6 +231,9 @@ export class ChatDiscussions {
     try {
       await pending
     } finally {
+      // A navigation inventory can use a live session. Ownership discovery still has to
+      // verify every deferred revision before it can choose a file.
+      for (const path of deferred) this.discussionDirty.add(path)
       if (this.discussionScanning === pending) this.discussionScanning = undefined
     }
   }
@@ -649,8 +660,8 @@ export class ChatDiscussions {
   }
 
   /** Discussion files may be filed alongside their parent chats. */
-  async discussionFiles(): Promise<TFile[]> {
-    await this.refreshDiscussionIndex(true)
+  async discussionFiles(skip?: ReadonlySet<string>): Promise<TFile[]> {
+    await this.refreshDiscussionIndex(true, skip)
     return [...this.discussionPaths.values()]
       .filter((entry) => entry.discussion)
       .map((entry) => entry.file)
