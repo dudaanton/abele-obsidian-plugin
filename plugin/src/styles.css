@@ -1121,6 +1121,10 @@ body.is-mobile .abele-comment-marker_pending::after {
   outline-offset: -2px;
 }
 
+.status-bar-item.abele-script-run-status[hidden] {
+  display: none;
+}
+
 /* The sync indicator in the status bar: a glyph and a word, side by side. No colour of its
    own — the state is said in the icon and the label, and the theme decides what a status-bar
    item looks like. */

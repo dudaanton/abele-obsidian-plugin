@@ -56,7 +56,7 @@ beforeEach(async () => {
 const runs = () => ScriptRuns.getInstance().runs.value
 
 describe('the scripts status bar', () => {
-  it('counts concurrent runs in one clickable row and removes it after the last Stop', async () => {
+  it('counts concurrent runs in one clickable row and hides it after the last Stop', async () => {
     const first = service.execute('Scripts/slow.js', {}, { source: 'command' })
     const firstEnded = Promise.allSettled([first])
     await vi.waitFor(() => expect(ScriptRuns.getInstance().running()).toHaveLength(1))
@@ -78,7 +78,8 @@ describe('the scripts status bar', () => {
     expect(row.isConnected).toBe(true)
     ScriptRuns.getInstance().stopAll()
     await secondEnded
-    expect(row.isConnected).toBe(false)
+    expect(row.isConnected).toBe(true)
+    expect(row.hidden).toBe(true)
   })
 })
 

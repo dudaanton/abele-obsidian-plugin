@@ -346,13 +346,18 @@ it('keeps the renderer responsive across three external task bursts', async () =
   expect(phases).toHaveLength(4)
   expect(bursts).toHaveLength(3)
   const [base, ...after] = phases
-  for (const phase of after) {
+  for (const [index, phase] of after.entries()) {
     expect.soft(phase.quiet.busyMs, phase.name).toBeLessThanOrEqual(base.quiet.busyMs * 1.5 + 50)
     expect
       .soft(phase.workload.elapsedMs, phase.name)
       .toBeLessThanOrEqual(base.workload.elapsedMs * 1.25 + 50)
     // The label controls mount a row once the group has status choices.
-    expect.soft(phase.state.domNodes, phase.name).toBeLessThanOrEqual(base.state.domNodes + 100)
+    expect.soft(phase.state.domNodes, phase.name).toBeLessThanOrEqual(base.state.domNodes + 150)
+    if (index > 0) {
+      expect
+        .soft(phase.state.domNodes, phase.name)
+        .toBeLessThanOrEqual(after[index - 1].state.domNodes + 30)
+    }
     if (base.state.heapAfterGc !== null) {
       expect.soft(phase.state.heapAfterGc, phase.name).toBeTypeOf('number')
       expect

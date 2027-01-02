@@ -64,6 +64,11 @@ export class ScriptExecutor {
    */
   dispose(): void {
     this.disposed = true
+    if (this.statusBarEl) {
+      this.statusBarEl.onclick = null
+      this.statusBarEl.remove()
+      this.statusBarEl = null
+    }
     for (const controller of [...this.active]) controller.abort(new ScriptsEndedError())
   }
 
@@ -99,18 +104,26 @@ export class ScriptExecutor {
   }
 
   setStatus(text: string) {
+    if (this.disposed) return
     if (!this.statusBarEl) {
       const plugin = AbeleConfig.getInstance().plugin
       if (!plugin) return
+      // The host retains a cleanup callback for every registered item until unload.
       this.statusBarEl = plugin.addStatusBarItem()
+      this.statusBarEl.addClass('mod-clickable', 'abele-script-run-status')
+      this.statusBarEl.onclick = () => {
+        void this.openRuns()
+      }
     }
+    this.statusBarEl.setAttribute('aria-label', t('commands.show-script-runs'))
     this.statusBarEl.setText(text)
+    this.statusBarEl.hidden = false
   }
 
   clearStatus() {
     if (this.statusBarEl) {
-      this.statusBarEl.remove()
-      this.statusBarEl = null
+      this.statusBarEl.hidden = true
+      this.statusBarEl.setText('')
     }
   }
 
@@ -128,20 +141,9 @@ export class ScriptExecutor {
       return
     }
 
-    const plugin = AbeleConfig.getInstance().plugin
-    if (!plugin) return
-    if (!this.statusBarEl) {
-      this.statusBarEl = plugin.addStatusBarItem()
-      this.statusBarEl.addClass('mod-clickable')
-      this.statusBarEl.addEventListener('click', () => {
-        void this.openRuns()
-      })
-    }
-    this.statusBarEl.setAttribute('aria-label', t('commands.show-script-runs'))
-
     const only = running.length === 1 ? running[0] : null
     const label = only ? only.name : t('streamC.67b6061a094cd9cf', { v1: String(running.length) })
-    this.statusBarEl.setText(only?.note ? `▶ ${label} — ${only.note}` : `▶ ${label}`)
+    this.setStatus(only?.note ? `▶ ${label} — ${only.note}` : `▶ ${label}`)
   }
 
   private async openRuns() {
