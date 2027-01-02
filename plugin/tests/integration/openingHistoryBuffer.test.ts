@@ -2,7 +2,7 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import type { App } from 'obsidian'
 import { expect, it, vi } from 'vitest'
 import { recordExternalOpening } from '@/sync/external/fileAccess'
-import { readOpeningHistory } from '@/sync/external/openingHistory'
+import { readCurrentOpeningHistory, readOpeningHistory } from '@/sync/external/openingHistory'
 import { HostSyncStorage } from '@/sync/hostSyncStorage'
 
 it('buffers openings and merges two windows in the legacy format at shutdown', async () => {
@@ -23,6 +23,10 @@ it('buffers openings and merges two windows in the legacy format at shutdown', a
     recordExternalOpening(second as unknown as App, 'Sample/shared.md')
     recordExternalOpening(second as unknown as App, 'Sample/other.md')
     await a.flushForShutdown()
+    expect(await readCurrentOpeningHistory(b)).toEqual({
+      'Sample/shared.md': 200,
+      'Sample/other.md': 100,
+    })
     await b.flushForShutdown()
     expect(await b.readRecord(key, '!header')).toEqual({
       kind: 'document',

@@ -12,13 +12,21 @@ export function mergeOpeningHistory(stored: unknown, pending: ReadonlyMap<string
 }
 
 /** Missing history is empty; malformed history must not authorize an offload decision. */
-export function readOpeningHistory(
-  storage: Pick<LocalStorage, 'loadLocalStorage'> & {
-    pendingOpenings?: () => ReadonlyMap<string, number>
-  }
-) {
+type OpeningHistoryReader = Pick<LocalStorage, 'loadLocalStorage'> & {
+  pendingOpenings?: () => ReadonlyMap<string, number>
+  readValue?: (key: string) => Promise<unknown>
+}
+
+export function readOpeningHistory(storage: OpeningHistoryReader) {
   return mergeOpeningHistory(
     storage.loadLocalStorage(openingHistoryKey),
     storage.pendingOpenings?.() ?? new Map()
   )
+}
+
+/** Offload decisions read committed history, including openings flushed by another window. */
+export async function readCurrentOpeningHistory(storage: OpeningHistoryReader) {
+  if (!storage.readValue) return readOpeningHistory(storage)
+  const stored = await storage.readValue(openingHistoryKey)
+  return mergeOpeningHistory(stored, storage.pendingOpenings?.() ?? new Map())
 }
