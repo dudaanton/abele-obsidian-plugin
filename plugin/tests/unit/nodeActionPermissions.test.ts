@@ -4,6 +4,7 @@ import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { createAgent } from '@/ai/agents/types'
 import { DelegationTaskInputSchema, DelegationStorageSchema } from '@/node/delegation'
 import { ChatSession } from '@/ai/ChatSession'
+import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import { ordinaryNeedsApproval } from '@/ai/ordinaryToolPolicy'
 import { agentChoices, nodeProviders } from '@/node/providers'
@@ -250,6 +251,7 @@ it('keeps an explicit scope removal across agent switches and clearing', () => {
     agentId: ref('first'),
     agent: ref(null),
     overrides: ref({ nodeScope: [] }),
+    scopeResolver: new ScopeResolver(),
     syncScopeFromAgent() {},
     isOverridden: () => true,
     editOverrides: (ChatSession.prototype as unknown as { editOverrides: unknown }).editOverrides,
