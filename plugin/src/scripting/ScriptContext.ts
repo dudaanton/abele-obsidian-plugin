@@ -265,8 +265,8 @@ export function buildScriptContext(opts: {
 
   const skipScope = { skipScope: true, scriptAuthor: true }
   const readTool = createReadFileTool(skipScope)
-  const editTool = createEditFileTool(skipScope)
-  const writeTool = createWriteFileTool(skipScope)
+  const editTool = createEditFileTool({ ...skipScope, onWrite: wrote })
+  const writeTool = createWriteFileTool({ ...skipScope, onWrite: wrote })
   const createTool = createCreateFileTool(skipScope)
   const deleteTool = createDeleteFileTool(skipScope)
   const moveTool = createMoveFileTool(skipScope)
@@ -446,12 +446,10 @@ export function buildScriptContext(opts: {
     read: (path: string) => call(readTool, { path }, s),
 
     async edit(path: string, oldString: string, newString: string) {
-      wrote(path)
       await call(editTool, { path, old_string: oldString, new_string: newString }, s)
     },
 
     async write(path: string, content: string) {
-      wrote(path)
       await call(writeTool, { path, content }, s)
     },
 

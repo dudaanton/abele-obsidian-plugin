@@ -16,6 +16,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import type { FakeApp } from '../helpers/fakeVault'
 import { useVault } from '../helpers/testEnv'
+import { deferred } from '../helpers/deferred'
 
 let app: FakeApp
 let config: AbeleConfig
@@ -106,6 +107,31 @@ describe('switched on', () => {
     await settle()
 
     expect(runs()).toHaveLength(1)
+  })
+
+  it('does not claim a person’s edit while the script is still reading the note', async () => {
+    const reading = deferred<void>()
+    const release = deferred<void>()
+    const read = app.vault.read.bind(app.vault)
+    const delay = vi.spyOn(app.vault, 'read').mockImplementationOnce(async (note) => {
+      reading.resolve()
+      await release.promise
+      return read(note)
+    })
+    try {
+      const modify = vault().modify as (f: TFile, s: string) => Promise<void>
+      await modify.call(app.vault, file(TASK), 'first edit')
+      reindex(TASK, { type: 'task', labels: ['sample-first'] })
+      await reading.promise
+      await modify.call(app.vault, file(TASK), 'second edit')
+      reindex(TASK, { type: 'task', labels: ['sample-second'] })
+      await settle()
+      expect(runs()).toHaveLength(2)
+    } finally {
+      release.resolve()
+      await settle()
+      delay.mockRestore()
+    }
   })
 
   it('does not run for a change that arrived from elsewhere', async () => {

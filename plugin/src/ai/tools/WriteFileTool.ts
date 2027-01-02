@@ -11,6 +11,7 @@ export function createWriteFileTool(opts?: {
   skipScope?: boolean
   scriptAuthor?: boolean
   expectedContent?: string
+  onWrite?: (path: string) => void
 }): AgentTool {
   return {
     name: 'write',
@@ -53,6 +54,7 @@ export function createWriteFileTool(opts?: {
       )
       signal?.throwIfAborted()
       const seenHash = ctx?.seenHash
+      opts?.onWrite?.(file.path)
       await app.vault.process(file, (current) => {
         signal?.throwIfAborted()
         if (opts?.expectedContent !== undefined && current !== opts.expectedContent)

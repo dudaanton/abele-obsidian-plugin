@@ -26,7 +26,7 @@ export async function rewriteNote(
   app: App,
   file: TFile,
   change: (current: string) => string | null,
-  opts: { signal?: AbortSignal; beforeWrite: (text: string) => Promise<void> }
+  opts: { signal?: AbortSignal; beforeWrite: (text: string) => Promise<void>; onWrite?: () => void }
 ): Promise<Rewritten | null> {
   for (let attempt = 1; ; attempt++) {
     const before = await app.vault.read(file)
@@ -38,6 +38,7 @@ export async function rewriteNote(
     await opts.beforeWrite(after)
     opts.signal?.throwIfAborted()
     let written = false
+    opts.onWrite?.()
     await app.vault.process(file, (current) => {
       opts.signal?.throwIfAborted()
       if (current !== before) return current
@@ -58,6 +59,7 @@ function matches(text: string, part: string): number {
 export function createEditFileTool(opts?: {
   skipScope?: boolean
   scriptAuthor?: boolean
+  onWrite?: (path: string) => void
 }): AgentTool {
   return {
     name: 'edit',
@@ -116,6 +118,7 @@ export function createEditFileTool(opts?: {
         },
         {
           signal,
+          onWrite: () => opts?.onWrite?.(file.path),
           beforeWrite: (text) =>
             noteFileToolScriptWrite(
               app,
