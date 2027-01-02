@@ -29,7 +29,7 @@ const scenario = `(async () => {
   }
   const prefix = 'Sample-' + crypto.randomUUID()
   const checkpoint = prefix + '-checkpoint'
-  let session, note, chatFile, tab, agent, round = 0, summaries = 0, writes = 0
+  let session, note, chatFile, tab, agent, editor, round = 0, summaries = 0, writes = 0
   let noticed = false, consumed = false
   const text = text => ({type:'text', text})
   const call = (id, name, args = {}) => ({type:'toolCall', id, name, arguments:args})
@@ -88,9 +88,12 @@ const scenario = `(async () => {
         await capture('counted-divider')
         yield reply([call('followup','sample_verify')])
       } else {
-        if (!JSON.stringify(input).includes(checkpoint)) throw Error('Checkpoint absent')
-        yield {type:'text_delta',delta:'Sample checkpoint confirmed.'}
-        yield reply([text('Sample checkpoint confirmed.')])
+        const verified = input.find(message => message.role === 'toolResult' &&
+          message.toolCallId === 'followup')?.content[0]?.text
+        if (verified !== checkpoint) throw Error('Follow-up tool did not read the checkpoint')
+        const answer = round === 4 ? 'Sample checkpoint confirmed.' : 'Verified: ' + verified
+        yield {type:'text_delta',delta:answer}
+        yield reply([text(answer)])
       }
     }
     void session.sendMessage('Save and verify a sample checkpoint')
@@ -98,6 +101,9 @@ const scenario = `(async () => {
     await session.save()
     chatFile = session.currentChatFile.value
     if (!chatFile || summaries) throw Error('Compaction started before approval settled')
+    await until('collapsed compaction tool', () =>
+      [...document.querySelectorAll('.abele-chat-msg_tool-call')].some(row =>
+        row.querySelector('.abele-chat-msg__tool-summary')?.textContent.includes('Preserve the sample checkpoint')))
     await capture('collapsed-tool')
     await chats.closeTab(tab)
     tab = chats.createTab(); session = chats.getSession(tab)
@@ -120,14 +126,16 @@ const scenario = `(async () => {
     const owner = session.messages.value.filter(message => message.role === 'user').map(message => message.content)
     const history = session.messages.value.some(message => message.toolCallId === 'checkpoint')
     await session.sendMessage('What checkpoint did you verify?')
-    await api.openDialog('agent-editor')
-    const threshold = document.querySelector('.abele-agent-editor input[aria-label="Context compaction threshold (tokens)"]')
-    if (!threshold) throw Error('Agent threshold field missing')
+    const laterAnswer = session.messages.value.at(-1)?.content === 'Verified: ' + checkpoint
+    await api.openDialog('agent-editor', {agentEditorId:agent.id})
+    await until('agent editor', () => (editor = document.querySelector('.modal .abele-agent-editor')?.closest('.modal')))
+    const threshold = editor.querySelector('input[aria-label="Context compaction threshold (tokens)"]')
+    if (threshold?.value !== '20000') throw Error('Agent threshold value missing')
     threshold.scrollIntoView({block:'center'})
     await capture('agent-threshold')
-    threshold.closest('.modal').querySelector('.modal-close-button')?.click()
-    return JSON.stringify({shots, summaries, writes, noticed, consumed, owner, history, round})
+    return JSON.stringify({shots, summaries, writes, noticed, consumed, owner, history, laterAnswer, round})
   } finally {
+    editor?.querySelector('.modal-close-button')?.click()
     api.OpenAIClient.prototype.stream = originalStream
     if (session) session.abort()
     if (tab) await chats.deleteChat(tab)
@@ -151,8 +159,16 @@ it.each(['desktop', 'phone layout'])(
       consumed: true,
       owner: ['Save and verify a sample checkpoint'],
       history: true,
+      laterAnswer: true,
       round: 5,
     })
+    expect(Object.keys(shots).sort()).toEqual([
+      'agent-threshold',
+      'collapsed-tool',
+      'compacting',
+      'counted-divider',
+      'short-summary',
+    ])
     for (const [name, data] of Object.entries(shots))
       writeFileSync(
         join(shotDir('chat-agent-compaction'), `${layout}-${name}.png`),

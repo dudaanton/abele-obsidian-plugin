@@ -51,3 +51,14 @@ it('drives listener approval through the visible chat and real model loop', () =
   expect(source).toContain('session.sendMessage(')
   expect(source).toContain('button.click()')
 })
+
+it('parses the browser script for agent-requested compaction', () => {
+  const file = 'tests/e2e/chatAgentCompaction.e2e.test.ts'
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.ES2022)
+  const scenario = source.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((declaration) => declaration.name.getText(source) === 'scenario')?.initializer
+  expect(scenario && ts.isNoSubstitutionTemplateLiteral(scenario)).toBe(true)
+  expect(() => new Function((scenario as ts.NoSubstitutionTemplateLiteral).text)).not.toThrow()
+})

@@ -28,6 +28,7 @@ import ProgramLaunchDialog from '@/debugger/ProgramLaunchDialog.vue'
 import AiToolApproval from '@/components/AiToolApproval.vue'
 
 export interface DialogFixtureOptions {
+  agentEditorId?: string
   syncScopeState?: string
   lspAdmission?: string
   lspFile?: {
@@ -1105,8 +1106,10 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
       },
       connections: [],
     }),
-  'agent-editor': () =>
-    mountAlone(AgentEditorModal, { agentId: AgentRegistry.getInstance().list()[0]?.id ?? '' }),
+  'agent-editor': (options) =>
+    mountAlone(AgentEditorModal, {
+      agentId: options?.agentEditorId ?? AgentRegistry.getInstance().list()[0]?.id ?? '',
+    }),
   'node-agent-permissions': (options) => {
     const config = AbeleConfig.getInstance(),
       registry = AgentRegistry.getInstance()
