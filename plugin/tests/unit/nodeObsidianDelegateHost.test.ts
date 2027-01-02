@@ -28,7 +28,7 @@ vi.mock('@/helpers/http', async (importOriginal) => ({
 }))
 
 afterEach(() => vi.restoreAllMocks())
-function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
+function fixture(lostClaim = false, gate?: Promise<void>, download: boolean | 'nested' = false) {
   useVault([{ path: 'sample.md', content: 'Sample' }])
   AgentRegistry.destroy()
   AbeleConfig.getInstance().ai = structuredClone(DEFAULT_AI_SETTINGS)
@@ -40,7 +40,7 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
   })
   const target = registry.create({
     name: 'Sample target',
-    fullVaultAccess: true,
+    fullVaultAccess: download !== 'nested',
     maxDelegateDepth: 2,
   })
   const snapshot = {
@@ -75,6 +75,8 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
     branches: [branch],
     status: 'running',
   }
+  const nestedBranch = { ...branch, branch_id: 'sample-nested-branch', state: 'queued' }
+  const nestedRun = { ...run, run_id: 'sample-nested-run', depth: 2, branches: [nestedBranch] }
   let begun = lostClaim
   const history: unknown[] = []
   const request = vi.fn(async (method: string, raw: Record<string, unknown>) => {
@@ -88,22 +90,23 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
         : { runs: begun ? [{ run_id: run.run_id, call_id: run.call_id }] : [] }
     if (action === 'begin') {
       begun = true
-      return run
+      return raw.parent_branch_id ? nestedRun : run
     }
+    const active = raw.branch_id === nestedBranch.branch_id ? nestedBranch : branch
     if (action === 'claim') {
-      const execute = branch.state === 'queued'
-      branch.state = 'running'
-      return { execute, branch: { ...branch, task: 'Sample task' } }
+      const execute = active.state === 'queued'
+      active.state = 'running'
+      return { execute, branch: { ...active, task: 'Sample task' } }
     }
     if (action === 'record') {
       history.push(...(raw.messages as unknown[]))
       if (raw.state !== 'running') {
-        branch.state = String(raw.state)
-        run.status = 'done'
+        active.state = String(raw.state)
+        if (active === branch) run.status = 'done'
       }
-      return { branch_id: branch.branch_id, state: branch.state, last_seq: history.length }
+      return { branch_id: active.branch_id, state: active.state, last_seq: history.length }
     }
-    if (action === 'branch') return { ...branch, result: 'Sample result' }
+    if (action === 'branch') return { ...active, result: 'Sample result' }
     if (action === 'history')
       return raw.after_seq === 0
         ? { entries: [{ seq: 1, message: { text: 'Earlier' } }], next_seq: 1, has_more: true }
@@ -129,17 +132,24 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
       openToolSections: () => [],
       inheritToolSections: () => {},
       githubAgent: () => agent,
-      applyRunScope: (entries: never[], full: boolean, ceiling: ScopeResolver) => {
+      applyRunScope: (
+        entries: never[],
+        full: boolean,
+        ceiling: ScopeResolver,
+        inherit?: boolean
+      ) => {
         scope.entries.value = entries
         scope.setFullVaultAccess(full)
-        scope.setCeiling(ceiling)
+        scope.setCeiling(ceiling, inherit)
       },
       sendMessage: async (task: string) => {
         starts(task)
         if (gate) await gate
         expect(scope.isInScope('sample.md')).toBe(true)
         expect(scope.isInScope('outside.md')).toBe(false)
-        if (download) {
+        if (id === nestedBranch.branch_id) {
+          expect(scope.isInScope('Attachments/sample-node-picture.png')).toBe(true)
+        } else if (download) {
           const saved = await createDownloadImageTool().execute(
             'sample-download',
             {
@@ -156,6 +166,11 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
             scope,
           })
           expect(read.content).toEqual([{ type: 'text', text: 'Image loaded: ' + path }])
+          if (download === 'nested')
+            await options!.delegateHost!('sample-nested', {
+              agent: target.name,
+              task: 'Read output',
+            })
         }
         expect(options!.toolCeiling!({ name: 'create' } as never)).toBe(false)
         session.allMessages.value = [
@@ -194,7 +209,7 @@ function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
     action: 'hosted',
     state: 'executing',
   }
-  return { host, store, request, starts, history, invocation, branch, sessions, run }
+  return { host, store, request, starts, history, invocation, branch, sessions, run, nestedBranch }
 }
 it('claims once, runs a private ordinary branch under its parent ceiling and records history before settling', async () => {
   const f = fixture(false, undefined, true)
@@ -319,6 +334,17 @@ it('releases the retained requests of a finished run and keeps those of an unfin
     expect(f.branch.state).toBe('done')
     expect(f.starts).toHaveBeenCalledOnce()
     expect(await kept()).toEqual(['host:sample-other:begin:sample-call'])
+  } finally {
+    f.store.close()
+  }
+})
+
+it('carries live creation grants through a nested hosted delegate', async () => {
+  const f = fixture(false, undefined, 'nested')
+  try {
+    await f.host.handle(f.invocation, new AbortController().signal)
+    expect(f.starts).toHaveBeenCalledTimes(2)
+    expect(f.nestedBranch.state).toBe('done')
   } finally {
     f.store.close()
   }

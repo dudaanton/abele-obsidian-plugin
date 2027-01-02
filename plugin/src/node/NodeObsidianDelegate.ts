@@ -205,7 +205,8 @@ export class NodeObsidianDelegate {
     args: Record<string, unknown>,
     signal: AbortSignal,
     parentBranch?: string,
-    parentContext?: unknown
+    parentContext?: unknown,
+    liveCaller?: ScopeResolver
   ): Promise<AgentToolResult> {
     const target = resolveTargetAgent(String(args.agent ?? ''))
     if (!target || target.node) throw new Error(`Agent "${String(args.agent)}" not found`)
@@ -226,7 +227,7 @@ export class NodeObsidianDelegate {
         ...(parentBranch ? { parent_branch_id: parentBranch, arguments: args } : {}),
       })
     )
-    await this.run(i, run, signal)
+    await this.run(i, run, signal, liveCaller)
     const results = await Promise.all(
       run.branches.map((branch) => this.request(i, 'branch', { branch_id: branch.branch_id }))
     )
@@ -262,7 +263,12 @@ export class NodeObsidianDelegate {
     )
     for (const run of runs.sort((a, b) => b.depth - a.depth)) await this.run(i, run, signal)
   }
-  private async run(i: ObsidianInvocation, run: RunView, signal: AbortSignal) {
+  private async run(
+    i: ObsidianInvocation,
+    run: RunView,
+    signal: AbortSignal,
+    liveCaller?: ScopeResolver
+  ) {
     if (run.status !== 'running') return
     for (let offset = 0; offset < run.branches.length; offset += run.batch_size) {
       const settled = await Promise.allSettled(
@@ -386,6 +392,7 @@ export class NodeObsidianDelegate {
               scopeCeiling = scope
             }
             parent.applyRunScope(context.scope, context.fullVaultAccess, scopeCeiling!)
+            if (liveCaller) parent.scopeResolver.inheritLiveCreations(liveCaller)
             parent.permissionMode.value = context.permissionMode
             parent.toolModes.value = context.toolModes
             parent.skillCeiling = new Set(context.skills)
@@ -417,7 +424,8 @@ export class NodeObsidianDelegate {
                     sections: [...session!.openToolSections()],
                     githubConnections: session!.githubAgent()?.githubConnections ?? {},
                     ceilings: [{ ...context, ceilings: [] }, ...context.ceilings],
-                  }
+                  },
+                  session!.scopeResolver.snapshot()
                 ),
               toolCeiling: (tool) =>
                 ceiling.get(wireName(tool.name)) === 'auto' &&
