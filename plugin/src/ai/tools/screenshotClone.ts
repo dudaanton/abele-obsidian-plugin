@@ -78,6 +78,8 @@ export async function captureScreenshotClone(
   const remoteClones = new Map<HTMLElement, string>()
   const layoutStyles = new Map<HTMLElement, Map<string, string>>()
   const ellipses = new Map<HTMLElement, string>()
+  const clones = new Map<HTMLElement, HTMLElement>()
+  const scrollers: HTMLElement[] = []
   return abortable(
     domtoimage.toPng(el, {
       width: rect.width,
@@ -93,6 +95,8 @@ export async function captureScreenshotClone(
         const target = clone as HTMLElement
         const css = win.getComputedStyle(source)
         if (!target.style) return
+        clones.set(source, target)
+        if (source.scrollLeft || source.scrollTop) scrollers.push(source)
         // Set longhands explicitly. A copied shorthand can reinstate the default border.
         for (const edge of ['top', 'right', 'bottom', 'left']) {
           const name = `border-${edge}-width`
@@ -137,7 +141,7 @@ export async function captureScreenshotClone(
         if (
           [css.overflowX, css.overflowY].some((value) => value === 'auto' || value === 'scroll')
         ) {
-          // The clone mirrors scroll offsets by translating content. Its scrollbar would
+          // The clone mirrors scroll offsets by moving content. Its scrollbar would
           // represent an unrelated, unscrolled position.
           layout.set('scrollbar-width', 'none')
         }
@@ -155,13 +159,6 @@ export async function captureScreenshotClone(
             target.setAttribute('src', embedded)
           }
         }
-        if (source.scrollLeft || source.scrollTop) {
-          for (const child of Array.from(target.children)) {
-            if (child.tagName === 'STYLE') continue
-            const style = (child as HTMLElement).style
-            if (style) style.translate = `${-source.scrollLeft}px ${-source.scrollTop}px`
-          }
-        }
       },
       onclone(clone) {
         // The library resolves responsive image attributes after its per-node hook.
@@ -169,6 +166,66 @@ export async function captureScreenshotClone(
         for (const [node, lines] of ellipses) node.textContent = lines
         for (const [node, layout] of layoutStyles) {
           for (const [name, value] of layout) node.style.setProperty(name, value)
+        }
+        for (const source of scrollers) {
+          const blockFlow = ['block', 'flow-root'].includes(win.getComputedStyle(source).display)
+          let shiftedBlock = false
+          for (const child of Array.from(source.children) as HTMLElement[]) {
+            const target = clones.get(child)
+            if (!target || child.tagName === 'STYLE') continue
+            const css = win.getComputedStyle(child)
+            if (css.position === 'sticky' || css.position === 'fixed') continue
+            if (css.position === 'absolute' && child.offsetParent !== source) continue
+
+            const inFlow = css.position !== 'absolute'
+            if (
+              blockFlow &&
+              inFlow &&
+              !css.display.startsWith('inline') &&
+              css.display !== 'none'
+            ) {
+              if (!shiftedBlock && source.scrollTop) {
+                target.style.setProperty(
+                  'margin-top',
+                  `calc(${css.marginTop} - ${source.scrollTop}px)`,
+                  'important'
+                )
+                shiftedBlock = true
+              }
+              if (source.scrollLeft) {
+                target.style.setProperty(
+                  'margin-left',
+                  `calc(${css.marginLeft} - ${source.scrollLeft}px)`,
+                  'important'
+                )
+              }
+              continue
+            }
+
+            // Relative offsets preserve flex and grid placement and do not create the
+            // stacking context that made scrolled content cover the floating controls.
+            if (css.position === 'static') target.setCssProps({ position: 'relative' })
+            for (const [offset, start, end] of [
+              [source.scrollLeft, 'left', 'right'],
+              [source.scrollTop, 'top', 'bottom'],
+            ] as const) {
+              if (!offset) continue
+              const fromEnd =
+                css.position !== 'static' && css[start] === 'auto' && css[end] !== 'auto'
+              const edge = fromEnd ? end : start
+              let inset = css.position === 'static' ? 'auto' : css[edge]
+              if (inset === 'auto' && css.position === 'absolute') {
+                const origin = start === 'left' ? child.offsetLeft : child.offsetTop
+                const margin = start === 'left' ? css.marginLeft : css.marginTop
+                inset = `${origin - (parseFloat(margin) || 0)}px`
+              }
+              target.style.setProperty(
+                edge,
+                `calc(${inset === 'auto' ? '0px' : inset} + ${fromEnd ? offset : -offset}px)`,
+                'important'
+              )
+            }
+          }
         }
         clone.style.width = `${bounds.width}px`
         clone.style.height = `${bounds.height}px`
