@@ -77,6 +77,12 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
     if (popout) expect(result.top.overlayColor).toBeGreaterThan(30)
     expect(result.top.color).toBeGreaterThan(30)
     expect(result.scrolled.color).toBeGreaterThan(30)
+    if (!late && !deferred) {
+      expect(result.scrolled.galleryOffset).toBeLessThanOrEqual(3)
+      expect(result.scrolled.visibleTextLines).toBeGreaterThan(0)
+      expect(result.scrolled.missingTextLines).toBe(0)
+      console.info('Scrolled header controls on screen and in capture', result.scrolled.header)
+    }
     expect(result.top.missingInk).toBeLessThan(12)
     expect(result.top.clampMismatch).toBeLessThan(0.12)
     expect(result.top.edgeMismatch).toBeLessThan(0.15)
@@ -204,6 +210,13 @@ function browserScript() {
       }
 
       async function sample(name: string, image: HTMLElement, color: number[], inspect: boolean) {
+        if (inspect) {
+          // Commit layout first, then let the compositor paint the inserted fixture and scroll.
+          root.getBoundingClientRect()
+          await new Promise<void>((resolve) =>
+            win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve()))
+          )
+        }
         const bounds = root.getBoundingClientRect()
         let rect = {
           x: Math.round(Math.max(0, bounds.left)),
@@ -279,9 +292,15 @@ function browserScript() {
           }
           return { count, total }
         }
+        const isColor = (data: Uint8ClampedArray, i: number) =>
+          color.every((channel, c) => Math.abs(data[i + c] - channel) <= 5)
         const colored = scan(lateCoverBox ?? image.getBoundingClientRect(), (i) =>
-          color.every((channel, c) => Math.abs(actual[i + c] - channel) <= 5)
+          isColor(actual, i)
         )
+        let galleryOffset = 0
+        let visibleTextLines = 0
+        let missingTextLines = 0
+        let header: { reference: number; capture: number }[] = []
         let missingInk = 0
         let edgeMismatch = 0
         let clampMismatch = 0
@@ -293,25 +312,77 @@ function browserScript() {
           const expected = await pixels(reference)
           const differs = (i: number) =>
             [0, 1, 2].some((c) => Math.abs(actual[i + c] - expected[i + c]) > 75)
-          const clamp = scan(description.getBoundingClientRect(), differs)
-          clampMismatch = clamp.total ? clamp.count / clamp.total : 1
-          const range = doc.createRange()
-          range.selectNodeContents(pill)
-          const glyphs = range.getBoundingClientRect()
-          missingInk = scan({ ...glyphs.toJSON(), left: glyphs.right - 7 }, differs).count
-          for (const element of [
-            metadata,
-            ...metadata.querySelectorAll('.metadata-property'),
-            pill,
-          ]) {
-            if (getComputedStyle(element).borderTopWidth !== '0px') continue
-            const box = element.getBoundingClientRect()
-            const edge = scan({ ...box.toJSON(), bottom: box.top + 2 }, differs)
-            if (edge.total) edgeMismatch = Math.max(edgeMismatch, edge.count / edge.total)
+          if (name === 'scrolled') {
+            const colorBounds = (data: Uint8ClampedArray) => {
+              const box = [rect.width, rect.height, -1, -1]
+              for (let y = 0; y < rect.height; y++) {
+                for (let x = 0; x < rect.width; x++) {
+                  if (!isColor(data, (y * rect.width + x) * 4)) continue
+                  box[0] = Math.min(box[0], x)
+                  box[1] = Math.min(box[1], y)
+                  box[2] = Math.max(box[2], x)
+                  box[3] = Math.max(box[3], y)
+                }
+              }
+              return box
+            }
+            const expectedBox = colorBounds(expected)
+            galleryOffset = Math.max(
+              ...colorBounds(actual).map((edge, i) => Math.abs(edge - expectedBox[i]))
+            )
+            const ink = (data: Uint8ClampedArray, i: number) =>
+              data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) < 160
+            for (const paragraph of root.querySelectorAll('p')) {
+              if (!paragraph.textContent?.startsWith('Sample inventory entry ')) continue
+              const range = doc.createRange()
+              range.selectNodeContents(paragraph)
+              const box = range.getBoundingClientRect()
+              const referenceInk = scan(box, (i) => ink(expected, i)).count
+              if (referenceInk < 30) continue
+              visibleTextLines++
+              if (scan(box, (i) => ink(actual, i)).count < referenceInk / 2) missingTextLines++
+            }
+            header = Array.from(root.querySelectorAll('.view-header .clickable-icon')).map(
+              (control) => {
+                const box = control.getBoundingClientRect()
+                return {
+                  reference: scan(box, (i) => ink(expected, i)).count,
+                  capture: scan(box, (i) => ink(actual, i)).count,
+                }
+              }
+            )
+          } else {
+            const clamp = scan(description.getBoundingClientRect(), differs)
+            clampMismatch = clamp.total ? clamp.count / clamp.total : 1
+            const property = root.querySelector(
+              '[data-property-key="description"] .metadata-property-value'
+            )
+            if (property) {
+              const value = scan(property.getBoundingClientRect(), differs)
+              if (value.total) clampMismatch = Math.max(clampMismatch, value.count / value.total)
+            }
+            const range = doc.createRange()
+            range.selectNodeContents(pill)
+            const glyphs = range.getBoundingClientRect()
+            missingInk = scan({ ...glyphs.toJSON(), left: glyphs.right - 7 }, differs).count
+            for (const element of [
+              metadata,
+              ...metadata.querySelectorAll('.metadata-property'),
+              pill,
+            ]) {
+              if (getComputedStyle(element).borderTopWidth !== '0px') continue
+              const box = element.getBoundingClientRect()
+              const edge = scan({ ...box.toJSON(), bottom: box.top + 2 }, differs)
+              if (edge.total) edgeMismatch = Math.max(edgeMismatch, edge.count / edge.total)
+            }
           }
         }
         return {
           legacyError,
+          galleryOffset,
+          visibleTextLines,
+          missingTextLines,
+          header,
           color: colored.count,
           overlayColor: overlay
             ? scan(overlay.getBoundingClientRect(), (i) =>
@@ -384,7 +455,9 @@ function browserScript() {
       )
       gallery.scrollIntoView({ block: 'center' })
       const galleryImage = await loaded('.abele-gallery img')
-      const scrolled = await sample('scrolled', galleryImage, options.gallery, false)
+      // Keep several inventory lines above the gallery available for the pixel comparison.
+      scroller.scrollTop -= 140
+      const scrolled = await sample('scrolled', galleryImage, options.gallery, true)
       return { top, scrolled }
     } catch (error) {
       return { error: String(error) }
