@@ -13,9 +13,13 @@ vi.mock('@/automations/VaultFileTriggers', async () => {
 })
 
 const { stopCommand } = vi.hoisted(() => ({ stopCommand: vi.fn(async () => {}) }))
-vi.mock('@/automations/VaultBackgroundCommands', async () => {
+vi.mock('@/automations/VaultBackgroundCommands', async (importOriginal) => {
   const { shallowRef } = await import('vue')
+  const { isBackgroundTaskActive, isBackgroundTaskStopped } =
+    await importOriginal<typeof import('@/automations/VaultBackgroundCommands')>()
   return {
+    isBackgroundTaskActive,
+    isBackgroundTaskStopped,
     backgroundCommandEntries: shallowRef([]),
     vaultBackgroundCommands: () => ({ stopCommand }),
   }
