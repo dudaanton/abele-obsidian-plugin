@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runSubAgent } from '@/ai/SubAgentRunner'
+import { createLsTool } from '@/ai/tools/LsTool'
+import { runSubAgent, subAgentRefusal } from '@/ai/SubAgentRunner'
 import { createDownloadImageTool } from '@/ai/tools/DownloadImageTool'
 import { createWriteFileTool } from '@/ai/tools/WriteFileTool'
 import { createReadImageTool } from '@/ai/tools/ReadImageTool'
@@ -299,4 +300,20 @@ it("reads the direct caller's download through a nested delegated tool loop", as
     parent.destroy()
     root.destroy()
   }
+})
+
+it('lists only the created file in a folder outside the delegation ceiling', async () => {
+  const parent = new ScopeResolver()
+  parent.addFolder('Project')
+  const scope = parent.snapshot()
+  scope.setCeiling(parent)
+  const path = 'Sample media'
+  await app.vault.createFolder(path)
+  await app.vault.create(path + '/sample-neighbour.md', 'unshared')
+  scope.grantCreatedFile(await app.vault.create(path + '/sample-output.md', 'output'))
+  const result = await createLsTool().execute('sample-list', { path }, undefined, { scope })
+  expect(result.content).toEqual([{ type: 'text', text: 'sample-output.md' }])
+  const agent = AgentRegistry.getInstance().create({ permissionMode: 'allow-all' })
+  expect(subAgentRefusal('ls', { path }, agent, scope)).toBeNull()
+  expect(scope.isInScope(path)).toBe(false)
 })

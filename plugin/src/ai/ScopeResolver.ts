@@ -337,9 +337,12 @@ export class ScopeResolver {
 
   /** Check if a folder is within scope (any file inside it is in scope) */
   isFolderInScope(folderPath: string): boolean {
+    const normalized = folderPath.replace(/\/+$/, '')
+    for (const file of this.liveCreatedFiles()) {
+      if (file.path.startsWith(normalized + '/')) return true
+    }
     if (this.ceiling && !this.ceiling.isFolderInScope(folderPath)) return false
     if (this.fullVaultAccess.value) return true
-    const normalized = folderPath.replace(/\/+$/, '')
     // Direct folder entry
     if (this.entries.value.some((e) => e.type === 'folder' && e.path === normalized)) return true
     // Parent folder entry

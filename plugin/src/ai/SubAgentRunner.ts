@@ -86,7 +86,8 @@ export function subAgentRefusal(
   if (toolName === 'delegate') return 'Script-started agents cannot delegate'
   if (SCOPED.includes(toolName)) {
     const path = (args.path || args.from) as string
-    if (path && !scope.isInScope(path)) return `Access denied: ${path} is not in workspace scope`
+    if (path && !(toolName === 'ls' ? scope.isFolderInScope(path) : scope.isInScope(path)))
+      return `Access denied: ${path} is not in workspace scope`
   }
   if (toolName === 'skill' && skillNeedsApproval(args.name, agent, scope))
     return 'This skill needs interactive approval'
