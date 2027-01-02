@@ -6,6 +6,7 @@ import { DEFAULT_AI_SETTINGS, type PermissionMode, type ToolMode } from '@/ai/ty
 import type { AgentTool, ModelConfig } from '@/ai/client'
 import { createListWorkspaceTool } from '@/ai/tools/ListWorkspaceTool'
 import { useVault } from '../helpers/testEnv'
+import { GlobalStore } from '@/stores/GlobalStore'
 
 const probe = vi.hoisted(() => ({ name: '', args: {} as Record<string, unknown>, result: '' }))
 vi.mock('@/ai/client/AgentLoop', () => ({
@@ -46,6 +47,19 @@ beforeEach(() => {
 })
 
 describe('script-started agent approvals', () => {
+  it('releases the vault and metadata listeners installed by its scope', async () => {
+    const { vault, metadataCache } = GlobalStore.getInstance().app
+    const vaultOff = vi.spyOn(vault, 'offref')
+    const metadataOff = vi.spyOn(metadataCache, 'offref')
+    try {
+      await check(agent('allow-all'), 'read', { path: 'Project/Visible.md' })
+      expect(vaultOff).toHaveBeenCalledTimes(3)
+      expect(metadataOff).toHaveBeenCalledTimes(2)
+    } finally {
+      vaultOff.mockRestore()
+      metadataOff.mockRestore()
+    }
+  })
   it('refuses Ask and Off but permits Auto feature tools', async () => {
     for (const name of [
       'fetch',

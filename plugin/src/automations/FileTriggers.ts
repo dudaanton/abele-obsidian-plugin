@@ -319,7 +319,12 @@ export class FileTriggers {
         )
         return false as const
       })
-      if (delay === 500) pending.failures = 0
+      if (delay === 500) {
+        if (delivered === false) {
+          pending.failures++
+          delay = Math.min(60_000, 1000 * 2 ** Math.min(6, pending.failures - 1))
+        } else pending.failures = 0
+      }
       retry = delivered === false || (!delivered && chat !== pending.chat)
       if (!delivered || this.stopped) return
       const events = new Set(delivered)

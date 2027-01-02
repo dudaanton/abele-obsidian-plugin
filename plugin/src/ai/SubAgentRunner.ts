@@ -114,11 +114,23 @@ export function subAgentRefusal(
       : `${toolName} needs approval, which an unattended agent cannot ask for`
 }
 
-/** Run with the target's own access, never the global settings or the selected chat's. */
+/** Run with the target's own access. The run takes ownership of its scope. */
 export async function runSubAgent(
   task: SubAgentTask,
   agent: AgentDefinition,
   scope = runScopeFor(agent)
+): Promise<string> {
+  try {
+    return await executeSubAgent(task, agent, scope)
+  } finally {
+    scope.destroy()
+  }
+}
+
+async function executeSubAgent(
+  task: SubAgentTask,
+  agent: AgentDefinition,
+  scope: ScopeResolver
 ): Promise<string> {
   if (task.signal?.aborted) throw new Error('Aborted')
   const host = GlobalStore.getInstance().app

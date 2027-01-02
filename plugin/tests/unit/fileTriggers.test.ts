@@ -24,10 +24,34 @@ it('restores a watch, skips its own writes and queues a batched wake while busy'
     const deleted = { kind: 'deleted', path: 'notes/sub/other.md' } as const
     triggers.receive(deleted)
     await vi.advanceTimersByTimeAsync(500)
+    expect(wake).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(500)
     expect(wake).toHaveBeenLastCalledWith('chat-a', [renamed, created, deleted], expect.any(Object))
     expect(saved[0].lastFired).toBeTypeOf('number')
     triggers.stop()
   } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('caps refusal backoff at one minute without losing queued changes', async () => {
+  vi.useFakeTimers()
+  const wake = vi.fn().mockResolvedValue(false)
+  const triggers = new FileTriggers([], () => {}, wake)
+  try {
+    triggers.add('chat', ['note.md'])
+    const event = { kind: 'modified', path: 'note.md' } as const
+    triggers.receive(event)
+    await vi.advanceTimersByTimeAsync(63_500)
+    expect(wake).toHaveBeenCalledTimes(7)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(wake).toHaveBeenCalledTimes(7)
+    wake.mockImplementation(async (_chat, changes) => changes)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wake).toHaveBeenCalledTimes(8)
+    expect(wake).toHaveBeenLastCalledWith('chat', [event], expect.any(Object))
+  } finally {
+    triggers.stop()
     vi.useRealTimers()
   }
 })

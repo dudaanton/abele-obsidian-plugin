@@ -860,26 +860,34 @@ export function buildScriptContext(opts: {
       if (!model) throw new Error(`Agent "${target.name}" has no usable model configured`)
 
       const systemPrompt = await registry.buildSystemPrompt(target)
-      const scope = runScopeFor(target)
-      const tools = registry.filterTools(target, createAgentTools({ agentId: target.id, scope }))
       const items = agentOpts?.items ?? []
 
       const runOne = (message: string) => {
         s.throwIfAborted()
-        return runSubAgent(
-          {
-            systemPrompt,
-            userMessage: message,
-            images: agentOpts?.images,
-            tools,
-            model,
-            signal: s,
-            app: writingApp(),
-          },
-          target,
-          // Each fan-out branch has its own cache and created-file grants.
-          runScopeFor(target)
-        )
+        // Each fan-out branch owns its tools, cache and created-file grants.
+        const scope = runScopeFor(target)
+        try {
+          const tools = registry.filterTools(
+            target,
+            createAgentTools({ agentId: target.id, scope })
+          )
+          return runSubAgent(
+            {
+              systemPrompt,
+              userMessage: message,
+              images: agentOpts?.images,
+              tools,
+              model,
+              signal: s,
+              app: writingApp(),
+            },
+            target,
+            scope
+          )
+        } catch (error) {
+          scope.destroy()
+          throw error
+        }
       }
 
       if (!items.length) return runOne(task)
