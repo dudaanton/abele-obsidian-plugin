@@ -1,3 +1,4 @@
+import domtoimage from 'dom-to-image-more'
 import { TFile } from 'obsidian'
 
 import { scopedVaultWrites } from '@/automations/scopedVaultWrites'
@@ -80,17 +81,28 @@ it('captures the current painted frame after changing the visible content', asyn
     frames.shift()!(16)
     await missing
     expect(capturePage).toHaveBeenCalledTimes(1)
-    vi.useFakeTimers()
-    const stalled = captureVisible(document.createElement('div'), {
-      x: 0,
-      y: 0,
-      width: 300,
-      height: 200,
-    })
-    const refused = expect(stalled).rejects.toThrow('Screenshot window is not painting')
-    await vi.advanceTimersByTimeAsync(3000)
-    await refused
-    expect(capturePage).toHaveBeenCalledTimes(1)
+    const redraw = vi.spyOn(domtoimage, 'toPng').mockResolvedValue('data:image/png;base64,BBBB')
+    try {
+      const connected = leaf(box).content
+      capturePage.mockResolvedValueOnce({
+        toDataURL: () => 'data:image/png;base64,AAAA',
+        getSize: () => ({ width: 0, height: 0 }),
+      } as Awaited<ReturnType<typeof capturePage>>)
+      const empty = captureVisible(connected, rect)
+      frames.shift()!(0)
+      frames.shift()!(16)
+      const expected = { dataUrl: 'data:image/png;base64,BBBB', redrawn: true }
+      await expect(empty).resolves.toEqual(expected)
+
+      vi.useFakeTimers()
+      const stalled = captureVisible(connected, rect)
+      const redrawn = expect(stalled).resolves.toEqual(expected)
+      await vi.advanceTimersByTimeAsync(3000)
+      await redrawn
+      expect(capturePage).toHaveBeenCalledTimes(2)
+    } finally {
+      redraw.mockRestore()
+    }
   } finally {
     vi.useRealTimers()
     raf.mockRestore()

@@ -240,6 +240,7 @@ function browserScript() {
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
           .split(' (visible area')[0]
+          .replace(/ \(redrawn\)$/, '')
         const attachment = app.vault.getAbstractFileByPath(saved)
         if (attachment) attachments.add(attachment)
         const png = result.injectMessages[0].content[1].image_url.url

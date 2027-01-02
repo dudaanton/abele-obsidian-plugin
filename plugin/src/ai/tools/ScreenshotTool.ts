@@ -14,7 +14,7 @@ import { namedDeck, deckSlide } from './DeckTools'
 import { parseDeck } from '@/slides/core/markdown'
 import { presentationDeck } from '@/slides/core/sources'
 import { inspectDeckSlide, slidePicture } from '@/slides/inspection'
-import { waitForPaint } from '@/helpers/paint'
+import { PaintTimeout, waitForPaint } from '@/helpers/paint'
 
 export function findLeafByFile(path: string): WorkspaceLeaf | null {
   const { app } = GlobalStore.getInstance()
@@ -61,11 +61,18 @@ export function visibleRect(el: HTMLElement): VisibleRect | null {
 }
 
 /** Makes a PNG data URL of `rect`, which is the visible part of `el`. */
-export type Capturer = (el: HTMLElement, rect: VisibleRect, signal?: AbortSignal) => Promise<string>
+type ScreenshotImage = string | { dataUrl: string; redrawn: true }
+export type Capturer = (
+  el: HTMLElement,
+  rect: VisibleRect,
+  signal?: AbortSignal
+) => Promise<ScreenshotImage>
 
 interface WebContents {
   id?: number
-  capturePage(rect: VisibleRect): Promise<{ toDataURL(): string }>
+  capturePage(
+    rect: VisibleRect
+  ): Promise<{ toDataURL(): string; getSize?(): { width: number; height: number } }>
 }
 
 interface RemoteLike {
@@ -75,7 +82,16 @@ interface RemoteLike {
 export const captureVisible: Capturer = async (el, rect, signal) => {
   const win = el.ownerDocument.defaultView
   if (!win) throw new Error('Screenshot window is unavailable')
-  await waitForPaint(win, signal)
+  signal?.throwIfAborted()
+  let paintedFrame = !el.ownerDocument.hidden
+  if (paintedFrame) {
+    try {
+      await waitForPaint(win, signal)
+    } catch (error) {
+      if (!(error instanceof PaintTimeout)) throw error
+      paintedFrame = false
+    }
+  }
   const painted = visibleRect(el)
   if (
     !painted ||
@@ -86,7 +102,7 @@ export const captureVisible: Capturer = async (el, rect, signal) => {
   ) {
     throw new Error('Screenshot area changed before capture')
   }
-  const contents = electronRemote(win)?.getCurrentWebContents()
+  const contents = paintedFrame ? electronRemote(win)?.getCurrentWebContents() : undefined
   const mainContents = win === window ? undefined : electronRemote(window)?.getCurrentWebContents()
   // A popout can inherit the main window's require. Verify the renderer before capturing.
   if (
@@ -94,9 +110,11 @@ export const captureVisible: Capturer = async (el, rect, signal) => {
     (win === window || (contents.id !== undefined && contents.id !== mainContents?.id))
   ) {
     const image = await abortable(contents.capturePage(rect), signal)
-    return image.toDataURL()
+    const size = image.getSize?.()
+    const url = image.toDataURL()
+    if ((!size || (size.width > 0 && size.height > 0)) && url !== 'data:,') return url
   }
-  return captureScreenshotClone(el, rect, signal)
+  return { dataUrl: await captureScreenshotClone(el, rect, signal), redrawn: true }
 }
 
 function electronRemote(win: Window): RemoteLike | null {
@@ -122,15 +140,20 @@ function electronRemote(win: Window): RemoteLike | null {
 async function picture(
   label: string,
   nameHint: string,
-  dataUrl: string,
+  image: ScreenshotImage,
   scope: ScopeResolver,
   app: App,
   signal?: AbortSignal
 ) {
+  const redrawn = typeof image !== 'string'
+  const dataUrl = typeof image === 'string' ? image : image.dataUrl
+  if (redrawn) label += ' (redrawn from the visible content)'
   const path = await saveImageToVault(dataUrl, nameHint, signal, app)
   scope.addFile(path)
   return {
-    content: [{ type: 'text' as const, text: `Screenshot saved: ${path}` }],
+    content: [
+      { type: 'text' as const, text: `Screenshot saved: ${path}${redrawn ? ' (redrawn)' : ''}` },
+    ],
     injectMessages: [
       {
         role: 'user' as const,

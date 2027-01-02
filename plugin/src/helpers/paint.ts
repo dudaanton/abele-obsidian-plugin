@@ -1,3 +1,5 @@
+export class PaintTimeout extends Error {}
+
 /** Let queued layout/canvas work paint before reading native window pixels. */
 export function waitForPaint(win: Window, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
@@ -15,7 +17,7 @@ export function waitForPaint(win: Window, signal?: AbortSignal): Promise<void> {
     const timer = win.setTimeout(() => {
       win.cancelAnimationFrame(frame)
       signal?.removeEventListener('abort', abort)
-      reject(new Error('Screenshot window is not painting'))
+      reject(new PaintTimeout('Screenshot window is not painting'))
     }, 3000)
     signal?.addEventListener('abort', abort, { once: true })
     frame = win.requestAnimationFrame(() => {
