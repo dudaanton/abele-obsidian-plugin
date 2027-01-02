@@ -479,7 +479,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     return { tokens, window: this.host.activeModel()?.contextWindow, estimated: usage <= 0 }
   }
 
-  private latestOwner(messages: Message[]): number {
+  latestOwner(messages: Message[]): number {
     // Tool-generated images are user-role messages too, but must not supersede the owner.
     const injections = messages.flatMap((message) =>
       message.role === 'toolResult' ? (message.injectMessages ?? []) : []

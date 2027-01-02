@@ -710,7 +710,6 @@ export class ChatTurn {
             generation !== this.host.generation
           )
             return context
-          const lastOwner = context.findLastIndex((message) => message.role === 'user')
           const lastOutcome = context.findLastIndex(
             (message) => message.role === 'system' && message.compactionOutcome !== undefined
           )
@@ -723,7 +722,8 @@ export class ChatTurn {
           }
           if (request) {
             const throttled =
-              lastOutcome > lastOwner &&
+              lastOutcome >= 0 &&
+              lastOutcome > this.host.summarizer.latestOwner(context) &&
               previousOutcome?.role === 'system' &&
               tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
             const outcome = throttled

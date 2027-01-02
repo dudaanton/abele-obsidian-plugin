@@ -23,6 +23,7 @@ let stopDuringSummary: boolean
 let extraToolStep: boolean
 let queueCorrection: boolean
 let requestCompaction: boolean
+let repeatCompaction: boolean
 
 const reply = (content: AssistantMessage['content'], total: number): AssistantMessage => ({
   role: 'assistant',
@@ -148,6 +149,7 @@ beforeEach(() => {
   extraToolStep = false
   queueCorrection = false
   requestCompaction = false
+  repeatCompaction = false
   // Compaction now preserves the latest owner turn, so provide older work to replace.
   const history = session as unknown as {
     allChatMessages: ChatMessage[]
@@ -212,9 +214,19 @@ beforeEach(() => {
                 : { type: 'toolCall', id: 'call-one', name: 'sample_tool', arguments: {} },
               { type: 'toolCall', id: 'call-two', name: 'sample_tool', arguments: {} },
             ]
-          : extraToolStep && requests.length === 2
-            ? [{ type: 'toolCall', id: 'call-three', name: 'sample_tool', arguments: {} }]
-            : [{ type: 'text', text: 'Finished' }]
+          : repeatCompaction && requests.length === 2
+            ? [
+                {
+                  type: 'toolCall',
+                  id: 'call-repeat',
+                  name: 'compact_context',
+                  arguments: { keep: 'Retain the sample image' },
+                },
+                { type: 'toolCall', id: 'call-image', name: 'sample_tool', arguments: {} },
+              ]
+            : extraToolStep && requests.length === 2
+              ? [{ type: 'toolCall', id: 'call-three', name: 'sample_tool', arguments: {} }]
+              : [{ type: 'text', text: 'Finished' }]
       yield {
         type: 'done',
         message: reply(
@@ -425,6 +437,29 @@ describe('automatic compaction inside a tool loop', () => {
       role: 'system',
       compactionOutcome: { callId: 'call-one' },
     })
+  })
+
+  it('keeps the compaction cooldown when a later tool result injects an image', async () => {
+    usage = 780
+    requestCompaction = true
+    repeatCompaction = true
+    const [tool] = session.getTools()
+    vi.mocked(session.getTools).mockReturnValue([
+      {
+        ...tool,
+        execute: (id, ...args) => tool.execute(id === 'call-image' ? 'call-two' : id, ...args),
+      },
+      createCompactContextTool(),
+    ])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(1)
+    expect(requests).toHaveLength(3)
+    expect(
+      requests[2].some(
+        (message) =>
+          message.role === 'system' && message.compactionOutcome?.callId === 'call-repeat'
+      )
+    ).toBe(true)
   })
 
   it('resumes a saved requested compaction only after its pending approval settles', async () => {
