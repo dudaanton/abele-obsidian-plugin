@@ -1,16 +1,25 @@
 import { watch, type Ref } from 'vue'
 import { Platform } from 'obsidian'
 import { followViewWindow } from '@/helpers/viewDocument'
-import { openChatsActivity } from './openChatsPresentation'
+import { acknowledgeOpenChat, openChatsUsed } from './openChatsPresentation'
 
 /** Only a result that has reached the displayed conversation's viewport is seen. */
 export function useSeenChatResult(
   viewport: Ref<HTMLElement | null | undefined>,
-  result: () => { chat: string; completion: string; identity?: string; at?: number } | undefined
+  result: () =>
+    | {
+        chat: string
+        completion: string
+        identity?: string
+        at?: number
+        path?: string
+        verifyMessage?: boolean
+      }
+    | undefined
 ) {
   if (Platform.isMobile) return
   watch(
-    viewport,
+    () => (openChatsUsed.value ? viewport.value : null),
     (element, _, cleanup) => {
       if (!element) return
       cleanup(
@@ -30,11 +39,21 @@ export function useSeenChatResult(
                 element.scrollHeight - element.scrollTop - element.clientHeight > 8
               )
                 return
-              openChatsActivity().acknowledge(
+              if (shown.verifyMessage) {
+                const message = element.querySelector(
+                  '[data-message-id="' + CSS.escape(shown.completion) + '"]'
+                )
+                if (!message) return
+                const bounds = message.getBoundingClientRect()
+                const view = element.getBoundingClientRect()
+                if (bounds.bottom <= view.top || bounds.top >= view.bottom) return
+              }
+              acknowledgeOpenChat(
                 shown.chat,
                 shown.completion,
                 shown.identity,
-                shown.at
+                shown.at,
+                shown.path
               )
             })
           }
@@ -55,6 +74,6 @@ export function useSeenChatResult(
         })
       )
     },
-    { flush: 'post' }
+    { flush: 'post', immediate: true }
   )
 }

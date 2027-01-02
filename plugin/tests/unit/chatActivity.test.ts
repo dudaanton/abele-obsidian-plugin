@@ -1,6 +1,12 @@
+import {
+  canAcknowledgeHistory,
+  pendingApproval,
+  terminalNodeActivity,
+  assistantCompletion,
+} from '@/chats/ChatActivity'
 import { formatChatActivity } from '@/components/chatTree/formatChatActivity'
 import { expect, it, vi } from 'vitest'
-import { ChatActivityIndex } from '@/chats/ChatActivityIndex'
+import { ChatActivityIndex, type SeenMark } from '@/chats/ChatActivityIndex'
 import { chatActivity, compactElapsed } from '@/chats/ChatActivity'
 
 it('keeps actionable prompts above work and counts the queue', () => {
@@ -63,11 +69,12 @@ it('preserves the event time when a pane starts observing an existing state', ()
 
 it('shares a seen result without resolving a live question', () => {
   const save = vi.fn<(ids: string[]) => void>()
-  const index = new ChatActivityIndex([], save)
+  const index = new ChatActivityIndex([], save, 1)
   const row = index.retain('sample-chat')
   index.publish('sample-chat', { completionId: 'sample-reply', question: true })
   index.acknowledge('sample-chat', 'sample-reply')
   expect(row.value).toMatchObject({ kind: 'question', unread: false })
+  index.flush()
   expect(save).toHaveBeenCalledWith(['sample-reply'])
   index.release('sample-chat')
   const renamed = index.retain('sample-renamed')
@@ -87,8 +94,9 @@ it('treats pre-pane results and helper results as seen', () => {
 
 it('retains the first seen result after 256 more acknowledgements and reload', () => {
   let saved: string[] = []
-  const index = new ChatActivityIndex([], (ids) => (saved = ids))
+  const index = new ChatActivityIndex([], (ids) => (saved = ids), 1)
   for (let i = 0; i <= 256; i++) index.acknowledge('sample-' + i, 'result-' + i)
+  index.flush()
   const restored = new ChatActivityIndex(saved)
   const row = restored.retain('sample-0')
   restored.publish('sample-0', { completionId: 'result-0' })
@@ -100,11 +108,12 @@ it('describes an empty transcript without repeating a title', () => {
 })
 
 it('shares a durable watermark across different openings of one chat', () => {
-  let marks: [string, number][] = []
-  const index = new ChatActivityIndex([], undefined, 0, [], (next) => (marks = next))
+  let marks: SeenMark[] = []
+  const index = new ChatActivityIndex([], undefined, 1, [], (next) => (marks = next))
   index.acknowledge('old-tab', 'answer', 'sample-identity', 2000)
   for (let i = 0; i < 257; i++)
     index.acknowledge('other-' + i, 'answer-' + i, 'other-chat-' + i, 3000)
+  index.flush()
   const restored = new ChatActivityIndex([], undefined, 0, marks)
   const row = restored.retain('new-tab')
   restored.publish('new-tab', {
@@ -119,4 +128,61 @@ it('shares a durable watermark across different openings of one chat', () => {
     completionAt: 2001,
   })
   expect(row.value.unread).toBe(true)
+})
+
+it('uses the head approval only while its message really awaits consent', () => {
+  const calls = [{ id: 'first' }, { id: 'second' }]
+  expect(
+    pendingApproval(calls, [
+      { toolCallId: 'first', toolStatus: 'approved' },
+      { toolCallId: 'second', toolStatus: 'pending' },
+    ])
+  ).toBeUndefined()
+  expect(pendingApproval(calls, [{ toolCallId: 'first', toolStatus: 'pending' }])).toEqual(calls[0])
+})
+
+it('classifies admitted failures and interruptions without inventing terminal prompts', () => {
+  expect(terminalNodeActivity('needs-attention', 'interrupted')).toBe('interrupted')
+  expect(terminalNodeActivity('needs-attention', 'failed')).toBe('error')
+  expect(terminalNodeActivity('needs-attention', undefined)).toBeUndefined()
+})
+
+it('does not acknowledge the latest reply for a history search jump', () => {
+  expect(canAcknowledgeHistory({ messageId: 'older' })).toBe(false)
+  expect(canAcknowledgeHistory(undefined)).toBe(true)
+})
+
+it('never treats a stopped partial reply as completion', () => {
+  expect(
+    assistantCompletion([
+      { id: 'partial', role: 'assistant', content: 'partial', incompleteReply: true },
+    ])
+  ).toBeUndefined()
+})
+
+it('skips unused pane storage and coalesces writes after first use', () => {
+  vi.useFakeTimers()
+  try {
+    const save = vi.fn()
+    const index = new ChatActivityIndex([], undefined, 0, [], save)
+    index.acknowledge('sample', 'before', 'sample', 2)
+    index.start(3)
+    index.acknowledge('sample', 'after', 'sample', 4)
+    index.acknowledge('sample', 'newer', 'sample', 5)
+    expect(save).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(save).toHaveBeenCalledExactlyOnceWith([['sample', 5]])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('prunes missing conversations only when the pending batch is flushed', () => {
+  const save = vi.fn()
+  const index = new ChatActivityIndex([], undefined, 1, [], save, (id) => id === 'kept')
+  index.acknowledge('old', 'old-result', 'old', 2, 'old.abchat')
+  index.acknowledge('kept', 'kept-result', 'kept', 2, 'kept.abchat')
+  expect(save).not.toHaveBeenCalled()
+  index.flush()
+  expect(save).toHaveBeenCalledExactlyOnceWith([['kept', 2, 'kept.abchat']])
 })

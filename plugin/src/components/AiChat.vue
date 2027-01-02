@@ -603,9 +603,9 @@ import { useFindKey } from '@/composables/useFindKey'
 import { chatTabScope, onStopKey } from '@/ai/chatTabKeys'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import type { FindPart } from '@/ai/chatFind'
-import { openChatsActivity } from './chatTree/openChatsPresentation'
+import { acknowledgeOpenChat } from './chatTree/openChatsPresentation'
 import { useSeenChatResult } from './chatTree/useSeenChatResult'
-import { assistantCompletion } from '@/chats/ChatActivity'
+import { assistantCompletion, canAcknowledgeHistory } from '@/chats/ChatActivity'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useChatHeaderActions } from '@/composables/useChatHeaderActions'
 import { useChatNavigation } from '@/composables/useChatNavigation'
@@ -1381,6 +1381,7 @@ const visibleCompletion = computed(() =>
     : assistantCompletion(messages.value.slice(-24).reverse())
 )
 useSeenChatResult(messagesContainer, () => {
+  if (chatService.pendingFind.value || find.isOpen.value) return undefined
   const chat = session.value?.id
   const completion = visibleCompletion.value
   return chat && completion
@@ -1388,6 +1389,8 @@ useSeenChatResult(messagesContainer, () => {
         chat,
         completion,
         identity: session.value?.chatIdentity ?? session.value?.currentChatFile.value?.path ?? chat,
+        path: session.value?.currentChatFile.value?.path ?? chat,
+        verifyMessage: true,
         at: messages.value.slice(-24).find((message) => message.id === completion)?.timestamp,
       }
     : undefined
@@ -1804,16 +1807,18 @@ const onLoadChat = async (file: TFile, found?: { query: string; messageId: strin
   if (found) chatService.pendingFind.value = { path: file.path, ...found }
   if (!id) return
   await chatService.openChatInTab(id, file)
+  if (!canAcknowledgeHistory(found)) return
   const opened = chatService.getSessionByFile(file.path)
   if (Platform.isMobile || !opened || session.value !== opened || opened.isStreaming.value) return
   const tail = opened.messages.value.slice(-24).reverse()
   const completion = assistantCompletion(tail)
   if (completion)
-    openChatsActivity().acknowledge(
+    acknowledgeOpenChat(
       opened.id,
       completion,
       opened.chatIdentity ?? file.path,
-      tail.find((message) => message.id === completion)?.timestamp
+      tail.find((message) => message.id === completion)?.timestamp,
+      file.path
     )
 }
 </script>

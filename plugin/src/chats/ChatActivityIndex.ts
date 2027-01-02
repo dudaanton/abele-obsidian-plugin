@@ -1,5 +1,8 @@
 import { shallowRef, type ShallowRef } from 'vue'
+import { uiTimers } from '@/helpers/viewDocument'
 import { chatActivity, type ChatActivity } from './ChatActivity'
+
+export type SeenMark = [identity: string, at: number, path?: string, completion?: string]
 
 /** One independently observed slot per displayed conversation. */
 export class ChatActivityIndex {
@@ -12,17 +15,20 @@ export class ChatActivityIndex {
     }
   >()
   private readonly seen: Set<string>
-  private readonly watermarks = new Map<string, number>()
+  private readonly watermarks = new Map<string, SeenMark>()
+  private saveTimer?: number
+  private legacyDirty = false
 
   constructor(
     seen: string[] = [],
     private readonly saveSeen?: (ids: string[]) => void,
     private firstUse = 0,
-    marks: [string, number][] = [],
-    private readonly saveMarks?: (marks: [string, number][]) => void
+    marks: SeenMark[] = [],
+    private readonly saveMarks?: (marks: SeenMark[]) => void,
+    private readonly keepMark?: (identity: string, path: string) => boolean
   ) {
     this.seen = new Set(seen)
-    this.watermarks = new Map(marks)
+    this.watermarks = new Map(marks.map((mark) => [mark[0], mark]))
   }
 
   start(at: number) {
@@ -53,9 +59,10 @@ export class ChatActivityIndex {
         input.completionId &&
         (id.startsWith('run:') ||
           this.seen.has(input.completionId) ||
+          this.watermarks.get(input.identity ?? id)?.[3] === input.completionId ||
           (input.completionAt !== undefined &&
             input.completionAt <=
-              Math.max(this.firstUse, this.watermarks.get(input.identity ?? id) ?? 0)))
+              Math.max(this.firstUse, this.watermarks.get(input.identity ?? id)?.[1] ?? 0)))
           ? input.completionId
           : undefined,
     })
@@ -86,17 +93,36 @@ export class ChatActivityIndex {
     }
   }
 
-  acknowledge(id: string, completionId: string, identity = id, at?: number) {
-    if (id.startsWith('run:')) return
+  schedulePrune() {
+    if (this.firstUse) this.saveTimer ??= uiTimers.setTimeout(() => this.flush(), 500)
+  }
+
+  flush() {
+    if (this.saveTimer === undefined) return
+    uiTimers.clearTimeout(this.saveTimer)
+    this.saveTimer = undefined
+    for (const [identity, , path] of this.watermarks.values())
+      if (path && this.keepMark && !this.keepMark(identity, path)) this.watermarks.delete(identity)
+    this.saveMarks?.([...this.watermarks.values()])
+    if (this.legacyDirty) this.saveSeen?.([...this.seen])
+    this.legacyDirty = false
+  }
+
+  acknowledge(id: string, completionId: string, identity = id, at?: number, path?: string) {
+    if (!this.firstUse || id.startsWith('run:')) return
     if (at && Number.isFinite(at)) {
-      if (at <= Math.max(this.firstUse, this.watermarks.get(identity) ?? 0)) return
-      this.watermarks.set(identity, at)
-      this.saveMarks?.([...this.watermarks])
+      if (at <= Math.max(this.firstUse, this.watermarks.get(identity)?.[1] ?? 0)) return
+      this.watermarks.set(identity, path ? [identity, at, path] : [identity, at])
+    } else if (path) {
+      const previous = this.watermarks.get(identity)
+      if (previous?.[3] === completionId) return
+      this.watermarks.set(identity, [identity, previous?.[1] ?? 0, path, completionId])
     } else {
       if (this.seen.has(completionId)) return
       this.seen.add(completionId)
-      this.saveSeen?.([...this.seen])
+      this.legacyDirty = true
     }
+    this.schedulePrune()
     const activity = this.rows.get(id)?.activity
     if (activity?.value.completionId === completionId && activity.value.unread) {
       const current = activity.value

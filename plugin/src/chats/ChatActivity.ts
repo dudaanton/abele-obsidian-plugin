@@ -66,11 +66,35 @@ export function assistantCompletion(
     role: string
     content: string
     error?: string
+    incompleteReply?: true
   }[]
 ) {
   const latest = tailNewestFirst.find(
     (message) =>
       (message.role === 'assistant' || message.role === 'user') && !!message.content.trim()
   )
-  return latest?.role === 'assistant' && !latest.error ? latest.id : undefined
+  return latest?.role === 'assistant' && !latest.error && !latest.incompleteReply
+    ? latest.id
+    : undefined
+}
+
+export function pendingApproval<T extends { id: string }>(
+  calls: readonly T[],
+  messages: readonly { toolCallId?: string; toolStatus?: string }[]
+): T | undefined {
+  const head = calls[0]
+  return head &&
+    messages.some((message) => message.toolCallId === head.id && message.toolStatus === 'pending')
+    ? head
+    : undefined
+}
+
+export function terminalNodeActivity(state: string | undefined, outcome: string | undefined) {
+  if (state !== 'needs-attention') return undefined
+  if (outcome === 'interrupted') return 'interrupted'
+  if (outcome === 'failed' || outcome === 'delivery_unknown') return 'error'
+}
+
+export function canAcknowledgeHistory(found?: { messageId: string }): boolean {
+  return found === undefined
 }

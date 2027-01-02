@@ -33,6 +33,7 @@ export interface NodeTranscript {
   state: NodeSessionState
   /** Latest input may have reached the provider; never automatically replay it. */
   deliveryUnknown?: boolean
+  terminalOutcome?: string
   artifacts: { messageId: string; artifactId: string; size: number }[]
   unknown: JournalEvent[]
   /** A long-lived session's process, background work, context and compacting. */
@@ -96,10 +97,12 @@ export function reduceTranscript(
     return current
   }
   let failed = false
+  let terminalOutcome: string | undefined
   const live = new LiveTranscript(message, runs, (ids, outcome) => {
     for (const id of ids)
       inputs.set(id, outcome === 'success' ? 'completed' : outcome || 'completed')
     failed = outcome !== 'success'
+    terminalOutcome = outcome
   })
   const agent = new UpdateTranscript(message, live)
   /** Providers that start a call as soon as they report it; ACP agents say when they do. */
@@ -294,6 +297,7 @@ export function reduceTranscript(
       })
       if (pending[0]) line.retryInputId = `input:${pending[0][0]}`
       failed = true
+      terminalOutcome = 'failed'
     }
     if (event.type === 'session.created' || event.type === 'session.updated') {
       const parsed = responseSchema(SessionSchema).safeParse(data)
@@ -419,7 +423,12 @@ export function reduceTranscript(
         ),
       }
       failed = false
+      terminalOutcome = undefined
       continue
+    }
+    if (event.type === 'turn.started') {
+      failed = false
+      terminalOutcome = undefined
     }
     if (live.apply(event.type, data, at)) continue
     if (event.type.startsWith('input.')) {
@@ -448,11 +457,13 @@ export function reduceTranscript(
         inputs.set(text('input_id'), 'delivered')
       }
       failed = false
+      terminalOutcome = undefined
     } else if (['run.completed', 'run.failed', 'run.interrupted'].includes(event.type)) {
       runs.delete(text('run_id'))
       const input = runInputs.get(text('run_id'))
       if (input) inputs.set(input, event.type.slice(4))
       failed = event.type !== 'run.completed'
+      terminalOutcome = event.type.slice(4)
       if (event.type === 'run.interrupted') {
         for (const [id, run] of toolRuns) {
           if (run !== currentRun || completedTools.has(id)) continue
@@ -504,9 +515,10 @@ export function reduceTranscript(
       delete current.toolExecution
     } else unknown.push(event)
   }
+  const latestInput = [...inputs.values()].at(-1)
   const attention =
     failed ||
-    ['delivery_unknown', 'failed', 'interrupted'].includes([...inputs.values()].at(-1) ?? '') ||
+    ['delivery_unknown', 'failed', 'interrupted'].includes(latestInput ?? '') ||
     [...prompts.values()].some((p) => p.state === 'pending')
   const state: NodeSessionState = attention
     ? 'needs-attention'
@@ -615,7 +627,12 @@ export function reduceTranscript(
     session,
     prompts: [...prompts.values()],
     state,
-    deliveryUnknown: [...inputs.values()].at(-1) === 'delivery_unknown',
+    deliveryUnknown: latestInput === 'delivery_unknown',
+    terminalOutcome: failed
+      ? terminalOutcome === 'interrupted'
+        ? 'interrupted'
+        : 'failed'
+      : latestInput,
     artifacts,
     unknown,
     live: live.projection(),

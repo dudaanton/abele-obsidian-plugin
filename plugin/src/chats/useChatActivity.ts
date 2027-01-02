@@ -10,7 +10,13 @@ import {
 } from '@/automations/VaultBackgroundCommands'
 import type { ChatMessage } from '@/ai/types'
 import type { ChatTreeChat } from './chatTree'
-import { assistantCompletion, chatActivity, type ChatActivity } from './ChatActivity'
+import {
+  assistantCompletion,
+  chatActivity,
+  pendingApproval,
+  terminalNodeActivity,
+  type ChatActivity,
+} from './ChatActivity'
 import type { ChatActivityIndex } from './ChatActivityIndex'
 
 const excerptOf = (text?: string) => text?.slice(0, 400).replace(/\s+/g, ' ').trim().slice(0, 140)
@@ -59,9 +65,7 @@ export function useChatActivity(
     return service.getNodeSession(id.value)
   })
   const run = computed(
-    () =>
-      id.value.startsWith('run:') &&
-      (RunStorage.getInstance().currentActivity(id.value.slice(4)) ?? service.getRun(id.value))
+    () => id.value.startsWith('run:') && RunStorage.getInstance().currentActivity(id.value.slice(4))
   )
   const path = computed(
     () => session.value?.currentChatFile.value?.path ?? chat().foldId ?? id.value
@@ -122,14 +126,7 @@ export function useChatActivity(
       const remote = node.value
       const helper = run.value || undefined
       const runStatus = helper?.status ?? row.runStatus
-      const branch = helper?.branches.reduce(
-        (latest, candidate) =>
-          (candidate.messages.at(-1)?.timestamp ?? 0) >= (latest?.messages.at(-1)?.timestamp ?? 0)
-            ? candidate
-            : latest,
-        helper.branches[0]
-      )
-      const tail = tailOf(local?.messages.value ?? remote?.messages.value ?? branch?.messages ?? [])
+      const tail = tailOf(local?.messages.value ?? remote?.messages.value ?? [])
       const latest = readable(tail)
       const working = !!(
         local?.isStreaming.value ||
@@ -147,7 +144,12 @@ export function useChatActivity(
       )
       const questions = local?.pendingQuestions.value
       const question = questions?.questions[questions.currentIndex]?.question
-      const approval = local?.pendingToolCalls.value.at(-1)
+      const approval = local && pendingApproval(local.pendingToolCalls.value, local.messages.value)
+      const terminal = terminalNodeActivity(
+        remote?.projection.value.state,
+        remote?.projection.value.terminalOutcome
+      )
+      const partial = latest?.role === 'assistant' && latest.incompleteReply && !working
       const executing = local?.isExecutingTool.value
       const activeTools = tail.filter((message) => {
         if (message.role !== 'tool-call') return false
@@ -165,14 +167,22 @@ export function useChatActivity(
         (executing
           ? tail.find(
               (message) =>
-                message.role === 'tool-call' && !message.toolResult && !message.toolExecution
+                message.role === 'tool-call' &&
+                message.toolStatus === 'approved' &&
+                !message.toolResult &&
+                !message.toolExecution
             )
           : undefined)
       const toolFile = tool?.toolPaths?.[0]?.split(/[/\\]/).at(-1)
       const completionId =
-        runStatus === 'done' ? id.value.slice(4) : !working ? assistantCompletion(tail) : undefined
+        runStatus === 'done'
+          ? id.value.slice(4)
+          : !working && !terminal
+            ? assistantCompletion(tail)
+            : undefined
       const at = Math.max(
         row.at || 0,
+        helper?.at ?? 0,
         tail[0]?.timestamp ?? 0,
         working ? (progress.value ?? 0) : 0,
         attention?.run?.at ?? 0,
@@ -198,14 +208,19 @@ export function useChatActivity(
         error: !!(
           local?.error.value ||
           (!working && recentError) ||
-          remote?.error.value ||
-          remote?.rejected.value.length ||
+          terminal === 'error' ||
+          (terminal !== 'interrupted' && (remote?.error.value || remote?.rejected.value.length)) ||
           runStatus === 'error' ||
           row.state === 'failed'
         ),
-        interrupted: runStatus === 'aborted' || attention?.run?.status === 'interrupted',
+        interrupted: !!(
+          partial ||
+          terminal === 'interrupted' ||
+          runStatus === 'aborted' ||
+          attention?.run?.status === 'interrupted'
+        ),
         compacting: local?.isCompacting.value || remote?.projection.value.live.compacting,
-        tool: !!(executing || tool),
+        tool: !!(executing || tool || helper?.tool),
         parallelTools: Math.max(0, activeTools.length - 1),
         thinking: working && phase.value === 'thinking',
         writing: working && phase.value === 'writing',
@@ -219,10 +234,11 @@ export function useChatActivity(
         completionId,
         completionAt: tail.find((message) => message.id === completionId)?.timestamp,
         identity: local?.chatIdentity ?? path.value,
-        excerpt: working ? undefined : excerptOf(latest?.content ?? branch?.result ?? helper?.task),
+        excerpt: working ? undefined : excerptOf(latest?.content ?? helper?.excerpt),
         subject: excerptOf(
           question ??
             local?.listenerReview.value?.path ??
+            helper?.tool ??
             (approval || tool
               ? [
                   approval ? readableToolName(approval.name) : tool && collapsedToolLabel(tool),

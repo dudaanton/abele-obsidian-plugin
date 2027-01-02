@@ -4,6 +4,7 @@ import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { Platform, TFile, TFolder } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { collapsedToolLabel } from './toolLine'
 import type { ChatMessage } from './types'
 import { deferRecovery, readChatText, rewriteChat } from './chatCopy'
 
@@ -78,24 +79,66 @@ export class RunStorage {
     RunStorage.instance = null
   }
 
-  private readonly activity = shallowReactive(new Map<string, RunFile>())
+  private activity?: Map<
+    string,
+    {
+      users: number
+      snapshot?: { status: RunStatus; at?: number; excerpt?: string; tool?: string }
+    }
+  >
 
-  currentActivity(runId: string): RunFile | undefined {
-    return this.activity.get(runId)
+  retainActivity(runId: string): () => void {
+    const activity = (this.activity ??= shallowReactive(new Map()))
+    const entry = activity.get(runId) ?? { users: 0 }
+    entry.users++
+    activity.set(runId, entry)
+    return () => {
+      const current = activity.get(runId)
+      if (current && --current.users === 0) activity.delete(runId)
+    }
+  }
+
+  currentActivity(runId: string) {
+    return this.activity?.get(runId)?.snapshot
   }
 
   publishActivity(run: RunFile) {
-    this.activity.set(run.runId, {
-      ...run,
-      branches: run.branches.map((branch) => ({
-        ...branch,
-        messages: branch.messages.slice(-24),
-      })),
-    })
-    if (this.activity.size > 256) {
-      const oldest = this.activity.keys().next().value
-      if (oldest) this.activity.delete(oldest)
+    const activity = this.activity
+    const entry = activity?.get(run.runId)
+    if (!activity || !entry) return
+    let at = 0
+    let excerpt: string | undefined
+    let excerptAt = -1
+    let tool: string | undefined
+    let toolAt = -1
+    for (const branch of run.branches) {
+      at = Math.max(at, branch.messages.at(-1)?.timestamp ?? 0)
+      for (const message of branch.messages.slice(-24)) {
+        if (
+          (message.role === 'assistant' || message.role === 'user') &&
+          message.timestamp >= excerptAt &&
+          message.content.slice(0, 400).trim()
+        ) {
+          excerptAt = message.timestamp
+          excerpt = message.content.slice(0, 400).replace(/\s+/g, ' ').trim().slice(0, 140)
+        }
+        if (
+          branch.status === 'running' &&
+          message.role === 'tool-call' &&
+          message.toolStatus === 'approved' &&
+          !message.toolResult &&
+          !message.toolExecution &&
+          message.timestamp >= toolAt
+        ) {
+          toolAt = message.timestamp
+          tool = collapsedToolLabel(message).slice(0, 140)
+        }
+      }
     }
+    activity.set(run.runId, {
+      ...entry,
+      snapshot: { status: run.status, at: at || undefined, excerpt, tool },
+    })
   }
 
   /** Runs at work in this window, and how each stands now. */

@@ -685,6 +685,7 @@ useSeenChatResult(scroller, () => {
     ? {
         chat: `node:${registrationId}:${sessionId}`,
         completion,
+        path: `node:${registrationId}:${sessionId}`,
         at: props.presenter.messages.value.slice(-24).find((message) => message.id === completion)
           ?.timestamp,
       }

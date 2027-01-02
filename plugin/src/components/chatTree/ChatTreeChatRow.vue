@@ -155,6 +155,32 @@ watch(
   },
   { flush: 'sync' }
 )
+const paneVisible = inject(OPEN_CHATS_VISIBLE, null)
+if (paneVisible) {
+  watch(
+    () =>
+      paneVisible.value
+        ? [props.chat, ...chatsOf(kids.value)]
+            .filter(
+              (chat) =>
+                chat.id.startsWith('run:') &&
+                (chat.id === props.chat.id ||
+                  chat.runStatus === 'running' ||
+                  chat.state === 'working')
+            )
+            .map((chat) => chat.id)
+            .join('\n')
+        : '',
+    (ids, _, cleanup) => {
+      if (!ids) return
+      const releases = ids
+        .split('\n')
+        .map((id) => RunStorage.getInstance().retainActivity(id.slice(4)))
+      cleanup(() => releases.forEach((release) => release()))
+    },
+    { immediate: true }
+  )
+}
 const nestedBusy = computed(() => {
   const service = ChatService.getInstance()
   void service.tabOrder.value
@@ -194,9 +220,11 @@ const nestedBusy = computed(() => {
 const folded = computed({
   get: () => {
     if (!persistent) return folds.has('chat:' + foldKey.value)
+    if (props.query.trim()) return false
+    if (folds.has('pane-reveal:' + foldKey.value)) return false
     if (folds.has('pane-fold:' + foldKey.value)) return true
     if (folds.has('pane-unfold:' + foldKey.value)) return false
-    return !props.query.trim() && !nestedBusy.value
+    return !nestedBusy.value
   },
   set: (value: boolean) => {
     if (!persistent) {
@@ -204,6 +232,7 @@ const folded = computed({
       else folds.delete('chat:' + foldKey.value)
       return
     }
+    folds.delete('pane-reveal:' + foldKey.value)
     folds.delete((value ? 'pane-unfold:' : 'pane-fold:') + foldKey.value)
     folds.add((value ? 'pane-fold:' : 'pane-unfold:') + foldKey.value)
   },
@@ -216,7 +245,7 @@ const timeOf = (at: number) =>
       ? dayjs(at).format('HH:mm')
       : streamBDate(dayjs(at), 'D MMM')
 
-const visible = inject(OPEN_CHATS_VISIBLE, null)
+const visible = paneVisible
 const activity = visible
   ? useChatActivity(() => props.chat, visible, openChatsActivity())
   : undefined

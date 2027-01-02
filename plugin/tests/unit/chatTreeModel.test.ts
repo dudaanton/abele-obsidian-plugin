@@ -652,3 +652,34 @@ it('shows a notice if the vault refuses the manual rename', async () => {
     rename.mockRestore()
   }
 })
+
+it('retains only projected activity for observed delegated runs', () => {
+  const storage = RunStorage.getInstance()
+  const run: Parameters<typeof storage.publishActivity>[0] = {
+    type: 'abele-run',
+    runId: 'sample-activity',
+    agentId: 'sample',
+    agentName: 'Sample',
+    parentChat: 'sample.abchat',
+    parentToolCallId: 'sample-call',
+    task: 'Sample task',
+    created: '',
+    status: 'running',
+    depth: 1,
+    branches: [
+      {
+        item: 'sample',
+        status: 'running',
+        messages: [{ id: 'm', timestamp: 5, role: 'assistant', content: 'x'.repeat(10000) }],
+      },
+    ],
+  }
+  storage.publishActivity(run)
+  expect(storage.currentActivity(run.runId)).toBeUndefined()
+  const release = storage.retainActivity(run.runId)
+  storage.publishActivity(run)
+  expect(storage.currentActivity(run.runId)).toMatchObject({ at: 5 })
+  expect(JSON.stringify(storage.currentActivity(run.runId)).length).toBeLessThan(512)
+  release()
+  expect(storage.currentActivity(run.runId)).toBeUndefined()
+})

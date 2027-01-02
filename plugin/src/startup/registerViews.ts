@@ -17,6 +17,7 @@ import { ScriptViewService } from '@/scripting/view/ScriptViewService'
 import { openChat, openSelectionLink } from '@/ai/openChat'
 import { keepChatFilesOutOfLeaves, routeChatAnchorLinks } from '@/ai/chatFileLeaves'
 import { Platform, type Plugin } from 'obsidian'
+import { flushOpenChatsActivity } from '@/components/chatTree/openChatsPresentation'
 import { OPEN_CHATS_VIEW_TYPE, OpenChatsView } from '@/views/OpenChatsView'
 import { registerDebugger, DEBUG_VIEW_TYPE } from '@/debugger/register'
 import { registerRequests } from '@/requests/views'
@@ -39,6 +40,7 @@ import {
 
 /** Startup section; called at its original lifecycle position. */
 export function registerViews(plugin: Plugin) {
+  plugin.register(() => flushOpenChatsActivity(plugin.app))
   registerStl(plugin)
   registerDebugger(plugin)
   registerRequests(plugin)

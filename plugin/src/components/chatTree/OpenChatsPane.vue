@@ -26,6 +26,7 @@ import {
   OPEN_CHATS_VISIBLE,
   retainActivityClock,
   startOpenChatsActivity,
+  openChatsActivity,
 } from './openChatsPresentation'
 
 const { app } = defineProps<{ app: App }>()
@@ -33,6 +34,10 @@ const service = ChatService.getInstance()
 const tree = service.tree
 service.ensureInitialized()
 startOpenChatsActivity(app)
+watch(
+  () => service.tabOrder.value,
+  () => openChatsActivity().schedulePrune()
+)
 const accessFolder = ref<string | null>(null)
 const renaming = ref<{ kind: 'chat' | 'folder'; id: string } | null>(null)
 const source: ChatTreeSource = {

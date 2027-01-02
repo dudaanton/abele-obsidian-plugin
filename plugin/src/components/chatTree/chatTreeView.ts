@@ -28,7 +28,11 @@ export const foldsOf = (persistent = false): Set<string> => {
     effectScope(true).run(() =>
       watch(
         () => [...state],
-        (value) => app.saveLocalStorage(key, value),
+        (value) =>
+          app.saveLocalStorage(
+            key,
+            value.filter((fold) => !fold.startsWith('pane-reveal:'))
+          ),
         { flush: 'sync' }
       )
     )
@@ -42,7 +46,8 @@ const revealed = new WeakMap<Set<string>, WeakMap<ChatTreeSource, string | numbe
 export function revealSelection(
   source: ChatTreeSource,
   folded: Set<string>,
-  entries = source.root.value
+  entries = source.root.value,
+  persistent = false
 ): boolean {
   const token = source.selectionVersion?.value ?? source.activeId.value ?? ''
   let selections = revealed.get(folded)
@@ -51,7 +56,7 @@ export function revealSelection(
     revealed.set(folded, selections)
   }
   if (token === 0 || selections.get(source) === token || !source.activeId.value) return false
-  if (!revealCurrentChat(entries, source.activeId.value, folded)) return false
+  if (!revealCurrentChat(entries, source.activeId.value, folded, persistent)) return false
   selections.set(source, token)
   return true
 }
@@ -60,7 +65,8 @@ export function revealSelection(
 export function revealCurrentChat(
   entries: ChatTreeEntry[],
   id: string,
-  folded: Set<string>
+  folded: Set<string>,
+  persistent = false
 ): boolean {
   const visit = (items: ChatTreeEntry[], folder: string, nested: boolean): boolean => {
     for (const entry of items) {
@@ -73,8 +79,12 @@ export function revealCurrentChat(
           entry.kind === 'chat'
         )
       if (current || contains) {
-        if (contains)
-          folded.delete(entry.kind === 'folder' ? entry.path : `chat:${entry.foldId ?? entry.id}`)
+        if (contains) {
+          if (persistent && entry.kind === 'chat')
+            folded.add('pane-reveal:' + (entry.foldId ?? entry.id))
+          else
+            folded.delete(entry.kind === 'folder' ? entry.path : `chat:${entry.foldId ?? entry.id}`)
+        }
         if (entry.kind === 'chat' && !entry.open && !nested) folded.add(`${folder}#closed`)
         return true
       }

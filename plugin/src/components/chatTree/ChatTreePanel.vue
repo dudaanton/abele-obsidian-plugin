@@ -144,7 +144,7 @@ watch(
         folderPathOf(source.value.root.value, target.id).some((folder) => folder.hidden)
       )
         withClosed.value = true
-      revealCurrentChat(source.value.root.value, target.id, folded)
+      revealCurrentChat(source.value.root.value, target.id, folded, !!props.persistent)
     } else {
       const parts = target.id.split('/')
       parts.forEach((_, index) => folded.delete(parts.slice(0, index + 1).join('/')))
@@ -282,11 +282,17 @@ watch(
   },
   { flush: 'sync' }
 )
+let lastPaneReveal: string | number | undefined
 watch(
   () => [entries.value, source.value.activeId.value, source.value.selectionVersion?.value] as const,
   async ([, id]) => {
     if (!id) return
-    if (!revealSelection(source.value, folded, entries.value)) return
+    const token = source.value.selectionVersion?.value ?? id
+    if (props.persistent && token !== lastPaneReveal) {
+      for (const key of folded) if (key.startsWith('pane-reveal:')) folded.delete(key)
+      lastPaneReveal = token
+    }
+    if (!revealSelection(source.value, folded, entries.value, !!props.persistent)) return
     await nextTick()
     const row = [...(list.value?.querySelectorAll<HTMLElement>('[data-chat]') ?? [])].find(
       (element) => element.dataset.chat === id

@@ -405,6 +405,26 @@ it('folds quiet nested rows automatically and keeps a manual unfold', async () =
   expect(parent.attributes('aria-expanded')).toBe('true')
 })
 
+it('reveals search matches inside a manually folded pane branch', async () => {
+  source.root.value = [
+    {
+      kind: 'chat',
+      id: 'sample',
+      title: 'Parent',
+      open: true,
+      at: 1,
+      children: [
+        { kind: 'chat', id: 'child', title: 'Sample match', open: true, at: 2, state: 'working' },
+      ],
+    },
+  ]
+  const view = show({ persistent: true })
+  await view.get('[data-chat="sample"] .collapse-icon').trigger('click')
+  expect(view.find('[data-chat="child"]').exists()).toBe(false)
+  await view.get('input').setValue('Sample match')
+  expect(view.find('[data-chat="child"]').exists()).toBe(true)
+})
+
 it('keeps an open descendant reachable through a closed parent in the pane', async () => {
   source.root.value = [
     { kind: 'folder', name: 'Empty', path: 'Empty', children: [] },
