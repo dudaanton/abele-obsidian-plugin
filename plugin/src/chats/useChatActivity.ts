@@ -81,23 +81,33 @@ export function useChatActivity(
 
   const phase = shallowRef<'thinking' | 'writing'>()
   const progress = shallowRef<number>()
-  const localThinking = () => (visible.value ? session.value?.streamingThinking.value : undefined)
-  const localWriting = () => (visible.value ? session.value?.streamingContent.value : undefined)
-  watch([localThinking, localWriting], ([thinking, writing], [oldThinking, oldWriting]) => {
-    if (!session.value?.isStreaming.value) return
-    const next =
-      writing && writing !== oldWriting
-        ? 'writing'
-        : thinking && thinking !== oldThinking
-          ? 'thinking'
-          : undefined
-    if (!next) return
-    const now = Date.now()
-    if (phase.value !== next || !progress.value || now - progress.value >= 250) {
-      phase.value = next
-      progress.value = now
-    }
-  })
+  watch(
+    () => (visible.value ? session.value : null),
+    (current, _, cleanup) => {
+      if (!current) return
+      cleanup(
+        watch(
+          [current.streamingThinking, current.streamingContent],
+          ([thinking, writing], [oldThinking, oldWriting]) => {
+            if (!current.isStreaming.value) return
+            const next =
+              writing && writing !== oldWriting
+                ? 'writing'
+                : thinking && thinking !== oldThinking
+                  ? 'thinking'
+                  : undefined
+            if (!next) return
+            const now = Date.now()
+            if (!progress.value || now - progress.value >= 250) {
+              phase.value = next
+              progress.value = now
+            }
+          }
+        )
+      )
+    },
+    { immediate: true }
+  )
   watch(
     () => session.value?.isStreaming.value,
     (streaming) => {
@@ -223,8 +233,8 @@ export function useChatActivity(
         ),
       }
     },
-    (snapshot) => {
-      if (snapshot) index.publish(id.value, snapshot)
+    (snapshot, previous) => {
+      if (snapshot) index.publish(id.value, snapshot, previous !== undefined)
     },
     { immediate: true }
   )

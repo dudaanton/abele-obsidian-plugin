@@ -357,6 +357,8 @@ import { nodeChatImages, nodeImageKey } from '@/node/nodeChatImages'
 import { isNodeImagePath } from '@/node/nodeImagePreview'
 import { NodePathService } from '@/node/NodePathService'
 import { useSeenChatResult } from './chatTree/useSeenChatResult'
+import { GlobalStore } from '@/stores/GlobalStore'
+import { showOpenChats } from '@/views/OpenChatsView'
 import { assistantCompletion } from '@/chats/ChatActivity'
 import { nodeErrorNotice } from '@/node/errorNotice'
 import { CHAT_IMAGE_GALLERY } from '@/composables/useChatImageGallery'
@@ -806,6 +808,13 @@ const workspaces = () => {
 }
 const openMenu = (event: MouseEvent | KeyboardEvent) => {
   const menu = new Menu()
+  if (!Platform.isMobile)
+    menu.addItem((item) =>
+      item
+        .setTitle(t('commands.show-open-chats'))
+        .setIcon('list-tree')
+        .onClick(() => void showOpenChats(GlobalStore.getInstance().app))
+    )
   menu.addItem((i) =>
     i
       .setTitle(t('streamB.logRawSessionRecords.1c0258'))

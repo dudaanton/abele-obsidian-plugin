@@ -52,6 +52,14 @@ it('bounds streamed time publications to the affected activity slot', () => {
   }
 })
 
+it('preserves the event time when a pane starts observing an existing state', () => {
+  const index = new ChatActivityIndex()
+  const activity = index.retain('sample-chat')
+  index.publish('sample-chat', { at: 1000, working: true })
+  index.publish('sample-chat', { at: 2000, approval: true }, false)
+  expect(activity.value).toMatchObject({ kind: 'approval', at: 2000 })
+})
+
 it('shares a seen result without resolving a live question', () => {
   const save = vi.fn<(ids: string[]) => void>()
   const index = new ChatActivityIndex([], save)

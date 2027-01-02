@@ -35,7 +35,7 @@ export class ChatActivityIndex {
     if (row && --row.users === 0) this.rows.delete(id)
   }
 
-  publish(id: string, input: Parameters<typeof chatActivity>[0]) {
+  publish(id: string, input: Parameters<typeof chatActivity>[0], liveTransition = true) {
     const row = this.rows.get(id)
     if (!row) return
     const next = chatActivity({
@@ -55,7 +55,9 @@ export class ChatActivityIndex {
         Math.max(
           next.at ?? 0,
           previous.at ?? 0,
-          transition && next.kind !== 'offline' && previous.kind !== 'offline' ? now : 0
+          liveTransition && transition && next.kind !== 'offline' && previous.kind !== 'offline'
+            ? now
+            : 0
         ) || undefined
       if (!transition && now - row.published < 250 && next.at !== previous.at) next.at = previous.at
     }
