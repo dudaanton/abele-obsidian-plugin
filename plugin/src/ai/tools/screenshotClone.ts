@@ -1,6 +1,7 @@
 import domtoimage from 'dom-to-image-more'
 import { requestUrl } from 'obsidian'
 import type { VisibleRect } from './ScreenshotTool'
+import { clampedLines } from './screenshotLayout'
 import { abortable, shownImages } from './screenshotWait'
 
 const placeholder = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -76,6 +77,7 @@ export async function captureScreenshotClone(
   const bounds = el.getBoundingClientRect()
   const remoteClones = new Map<HTMLElement, string>()
   const layoutStyles = new Map<HTMLElement, Map<string, string>>()
+  const ellipses = new Map<HTMLElement, string>()
   return abortable(
     domtoimage.toPng(el, {
       width: rect.width,
@@ -99,7 +101,18 @@ export async function captureScreenshotClone(
         target.style.textOverflow = css.textOverflow
         const layout = new Map<string, string>()
         const clamp = css.getPropertyValue('-webkit-line-clamp')
-        if (Number.parseInt(clamp, 10) > 0) {
+        const lines = clampedLines(source, css)
+        if (lines !== undefined) {
+          ellipses.set(target, lines)
+          layout.set('display', 'block')
+          layout.set('-webkit-line-clamp', 'none')
+          layout.set('white-space', 'pre')
+          layout.set('height', css.height)
+          for (const edge of ['top', 'right', 'bottom', 'left']) {
+            const margin = `margin-${edge}`
+            layout.set(margin, css.getPropertyValue(margin))
+          }
+        } else if (Number.parseInt(clamp, 10) > 0) {
           // Reapply these as a set after computed-style copying. Chromium can serialize
           // aliases for display and line-clamp that reset the legacy clamping context.
           for (const name of [
@@ -113,7 +126,7 @@ export async function captureScreenshotClone(
             layout.set(name, css.getPropertyValue(name))
           }
         }
-        if (source.tagName === 'P') {
+        if (lines === undefined && source.tagName === 'P') {
           layout.set('margin-block-start', css.marginBlockStart)
           layout.set('margin-block-end', css.marginBlockEnd)
         }
@@ -153,6 +166,7 @@ export async function captureScreenshotClone(
       onclone(clone) {
         // The library resolves responsive image attributes after its per-node hook.
         for (const [image, embedded] of remoteClones) image.setAttribute('src', embedded)
+        for (const [node, lines] of ellipses) node.textContent = lines
         for (const [node, layout] of layoutStyles) {
           for (const [name, value] of layout) node.style.setProperty(name, value)
         }
