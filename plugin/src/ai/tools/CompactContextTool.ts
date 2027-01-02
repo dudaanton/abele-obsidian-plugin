@@ -47,19 +47,20 @@ export function pendingCompaction(messages: Message[]): { id: string; keep: stri
     (message) => message.role === 'assistant' && message.model !== ''
   )
   const assistant = messages[last]
-  if (assistant?.role !== 'assistant') return
+  if (assistant?.role !== 'assistant' || !Array.isArray(assistant.content)) return
   if (
     messages.some(
       (message) =>
         message.role === 'system' &&
         message.content.startsWith(COMPACT_MARKER) &&
+        assistant.chatMessageId !== undefined &&
         message.chatMessageId === assistant.chatMessageId
     )
   )
     return
   const tail = messages.slice(last + 1)
   for (const call of assistant.content) {
-    if (call.type !== 'toolCall' || call.name !== COMPACT_CONTEXT) continue
+    if (call?.type !== 'toolCall' || call.name !== COMPACT_CONTEXT) continue
     if (
       tail.some(
         (message) => message.role === 'system' && message.compactionOutcome?.callId === call.id
@@ -71,9 +72,9 @@ export function pendingCompaction(messages: Message[]): { id: string; keep: stri
         message.role === 'toolResult' &&
         message.toolCallId === call.id &&
         !message.isError &&
-        message.content[0]?.text === COMPACTION_ACCEPTED
+        message.content?.[0]?.text === COMPACTION_ACCEPTED
     )
-    if (accepted && typeof call.arguments.keep === 'string')
+    if (accepted && typeof call.arguments?.keep === 'string')
       return { id: call.id, keep: call.arguments.keep.trim() }
   }
 }

@@ -275,7 +275,15 @@ export class OpenAIClient {
       const response = await this.request(
         model,
         systemPrompt,
-        messages,
+        // Older chat files store plain text for assistant replies. Keep those
+        // records intact on disk and adapt only the provider request.
+        messages.map(
+          (message): Message =>
+            (message.role === 'assistant' || message.role === 'toolResult') &&
+            typeof message.content === 'string'
+              ? { ...message, content: [{ type: 'text', text: message.content }] }
+              : message
+        ),
         tools,
         options,
         signal,

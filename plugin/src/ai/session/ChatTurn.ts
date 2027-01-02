@@ -569,7 +569,11 @@ export class ChatTurn {
           : 'No agent is configured'
         return
       }
-      const getTools = () => this.host.getTools()
+      let compactionUnavailable = false
+      const getTools = () => {
+        const tools = this.host.getTools()
+        return compactionUnavailable ? tools.filter((tool) => tool.name !== COMPACT_CONTEXT) : tools
+      }
       const tools = getTools()
       const reasoningEffort = resolveChatEffort(model, this.host.overrides.value.reasoningEffort)
 
@@ -669,185 +673,203 @@ export class ChatTurn {
           // The loop has completed all calls and their injected messages. Publish them
           // before summarizing, not only when the entire agent turn eventually ends.
           checkpoint(messages)
-          const options = { atIterationBoundary: true, systemPrompt, signal: controller.signal }
-          const proactive = getTools().some((tool) => tool.name === COMPACT_CONTEXT)
-          const project = () => {
-            const projected = this.transcript.getMessagesForModel()
-            return proactive
-              ? projected
-              : projected.filter(
-                  (message) => message.role !== 'system' || message.compactionNotice === undefined
-                )
-          }
-          const request = this.host.kind === 'chat' ? pendingCompaction(project()) : undefined
-          if (!proactive && !request) await this.host.summarizer.autoCompactIfNeeded(options)
-          const context = project()
-          const previous = context.findLast((m) => m.role === 'system' && m.contextSnapshot)
-          const current = await this.host.chatService.getTurnContext(this.host.chat)
-          if (
-            this.host.destroyed ||
-            generation !== this.host.generation ||
-            controller.signal.aborted
-          )
-            return context
-          const content =
-            current ||
-            (previous
-              ? 'Current context snapshot (supersedes earlier context snapshots):\n\nNo current agent memory or anchored context.'
-              : '')
-          const appendSystem = (record: Message) => {
-            messages.push(record)
-            checkpoint(messages)
-            this.host.markDirty()
-          }
-          const withSnapshot = (projected: Message[]) => {
-            const snapshot = projected.findLast(
-              (message) => message.role === 'system' && message.contextSnapshot
-            )
-            if (
-              content &&
-              content !== snapshot?.content &&
-              !controller.signal.aborted &&
-              !this.host.destroyed &&
-              generation === this.host.generation
-            ) {
-              console.debug('[Abele chat] context snapshot updated', {
-                nodeScopes: this.host.effectiveNodeScope.length,
-              })
-              const record: Message = {
-                role: 'system',
-                contextSnapshot: true,
-                content,
-                timestamp: Date.now(),
-                chatMessageId: this.transcript.messages.value.at(-1)?.id,
-              }
-              appendSystem(record)
-              projected.push(record)
+          try {
+            const options = { atIterationBoundary: true, systemPrompt, signal: controller.signal }
+            const proactive = getTools().some((tool) => tool.name === COMPACT_CONTEXT)
+            const project = () => {
+              const projected = this.transcript.getMessagesForModel()
+              return proactive
+                ? projected
+                : projected.filter(
+                    (message) => message.role !== 'system' || message.compactionNotice === undefined
+                  )
             }
-            return projected
-          }
-          withSnapshot(context)
-          if (!proactive && !request) return context
-          if (this.host.pendingToolCalls.value.length) return context
-          const { tokens, fallbackTokens, window } = await this.host.summarizer.measureContext(
-            options,
-            context
-          )
-          if (
-            controller.signal.aborted ||
-            this.host.destroyed ||
-            generation !== this.host.generation
-          )
-            return context
-          const lastOutcome = context.findLastIndex(
-            (message) => message.role === 'system' && message.compactionOutcome !== undefined
-          )
-          const previousOutcome = context[lastOutcome]
-          if (request) {
-            const throttled =
-              lastOutcome >= 0 &&
-              lastOutcome > this.host.summarizer.latestOwner(context) &&
-              previousOutcome?.role === 'system' &&
-              tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
-            const outcome = throttled
-              ? { status: 'insufficient-history' }
-              : await this.host.summarizer.compactRequested(
-                  request.keep,
-                  controller.signal,
-                  tokens,
-                  (after) => {
-                    withSnapshot(project())
-                    appendSystem({
-                      role: 'system',
-                      compactionOutcome: { callId: request.id, tokens: after },
-                      content: `Context compacted from approximately ${tokens} to ${after} tokens. Continue your task.`,
-                      timestamp: Date.now(),
-                      chatMessageId: this.transcript.messages.value.at(-1)?.id,
-                    })
-                  }
-                )
+            const request =
+              !compactionUnavailable && this.host.kind === 'chat'
+                ? pendingCompaction(project())
+                : undefined
+            if (!compactionUnavailable && !proactive && !request)
+              await this.host.summarizer.autoCompactIfNeeded(options)
+            const context = project()
+            const previous = context.findLast((m) => m.role === 'system' && m.contextSnapshot)
+            const current = await this.host.chatService.getTurnContext(this.host.chat)
+            if (
+              this.host.destroyed ||
+              generation !== this.host.generation ||
+              controller.signal.aborted
+            )
+              return context
+            const content =
+              current ||
+              (previous
+                ? 'Current context snapshot (supersedes earlier context snapshots):\n\nNo current agent memory or anchored context.'
+                : '')
+            const appendSystem = (record: Message) => {
+              messages.push(record)
+              checkpoint(messages)
+              this.host.markDirty()
+            }
+            const withSnapshot = (projected: Message[]) => {
+              const snapshot = projected.findLast(
+                (message) => message.role === 'system' && message.contextSnapshot
+              )
+              if (
+                content &&
+                content !== snapshot?.content &&
+                !controller.signal.aborted &&
+                !this.host.destroyed &&
+                generation === this.host.generation
+              ) {
+                console.debug('[Abele chat] context snapshot updated', {
+                  nodeScopes: this.host.effectiveNodeScope.length,
+                })
+                const record: Message = {
+                  role: 'system',
+                  contextSnapshot: true,
+                  content,
+                  timestamp: Date.now(),
+                  chatMessageId: this.transcript.messages.value.at(-1)?.id,
+                }
+                appendSystem(record)
+                projected.push(record)
+              }
+              return projected
+            }
+            withSnapshot(context)
+            if (!proactive && !request) return context
+            if (this.host.pendingToolCalls.value.length) return context
+            const { tokens, fallbackTokens, window } = await this.host.summarizer.measureContext(
+              { ...options, deferOversizedPrefix: true },
+              context
+            )
             if (
               controller.signal.aborted ||
               this.host.destroyed ||
               generation !== this.host.generation
             )
               return context
-            if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
-            appendSystem({
-              role: 'system',
-              compactionOutcome: {
-                callId: request.id,
-                tokens: throttled ? (previousOutcome.compactionOutcome?.tokens ?? tokens) : tokens,
-              },
-              content:
-                outcome.status === 'insufficient-history'
-                  ? 'There is no older completed work to compact. Continue working.'
-                  : 'Compaction failed. Your previous context is unchanged. Continue working.',
-              timestamp: Date.now(),
-              chatMessageId: this.transcript.messages.value.at(-1)?.id,
-            })
-            if (!throttled) return project()
-          }
-          if (window && fallbackTokens >= window * 0.9) {
-            const marker = context.find(
-              (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+            const lastOutcome = context.findLastIndex(
+              (message) => message.role === 'system' && message.compactionOutcome !== undefined
             )
-            await this.host.summarizer.autoCompactIfNeeded({
-              ...options,
-              tokens: fallbackTokens,
-              reportFailure: !proactive,
-            })
-            const projected = project()
-            const currentMarker = projected.find(
-              (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
-            )
-            if (currentMarker && currentMarker.chatMessageId !== marker?.chatMessageId)
-              return withSnapshot(projected)
+            const previousOutcome = context[lastOutcome]
+            if (request) {
+              const throttled =
+                lastOutcome >= 0 &&
+                lastOutcome > this.host.summarizer.latestOwner(context) &&
+                previousOutcome?.role === 'system' &&
+                tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
+              const outcome = throttled
+                ? { status: 'insufficient-history' }
+                : await this.host.summarizer.compactRequested(
+                    request.keep,
+                    controller.signal,
+                    tokens,
+                    (after) => {
+                      withSnapshot(project())
+                      appendSystem({
+                        role: 'system',
+                        compactionOutcome: { callId: request.id, tokens: after },
+                        content: `Context compacted from approximately ${tokens} to ${after} tokens. Continue your task.`,
+                        timestamp: Date.now(),
+                        chatMessageId: this.transcript.messages.value.at(-1)?.id,
+                      })
+                    }
+                  )
+              if (
+                controller.signal.aborted ||
+                this.host.destroyed ||
+                generation !== this.host.generation
+              )
+                return context
+              if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
+              appendSystem({
+                role: 'system',
+                compactionOutcome: {
+                  callId: request.id,
+                  tokens: throttled
+                    ? (previousOutcome.compactionOutcome?.tokens ?? tokens)
+                    : tokens,
+                },
+                content:
+                  outcome.status === 'insufficient-history'
+                    ? 'There is no older completed work to compact. Continue working.'
+                    : 'Compaction failed. Your previous context is unchanged. Continue working.',
+                timestamp: Date.now(),
+                chatMessageId: this.transcript.messages.value.at(-1)?.id,
+              })
+              if (!throttled) return project()
+            }
+            if (window && fallbackTokens >= window * 0.9) {
+              const marker = context.find(
+                (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+              )
+              await this.host.summarizer.autoCompactIfNeeded({
+                ...options,
+                tokens: fallbackTokens,
+                reportFailure: !proactive,
+              })
+              const projected = project()
+              const currentMarker = projected.find(
+                (message) => message.role === 'system' && message.content.startsWith(COMPACT_MARKER)
+              )
+              if (currentMarker && currentMarker.chatMessageId !== marker?.chatMessageId)
+                return withSnapshot(projected)
+              if (
+                proactive &&
+                !request &&
+                fallbackTokens >= window * 0.95 &&
+                fallbackTokens >= lastEmergencyTokens + 50_000 &&
+                !controller.signal.aborted &&
+                !this.host.destroyed &&
+                generation === this.host.generation
+              ) {
+                const outcome = await this.host.summarizer.compactRequested(
+                  'Preserve the current task, decisions, completed work and next steps.',
+                  controller.signal,
+                  tokens,
+                  () => {
+                    withSnapshot(project())
+                  }
+                )
+                if (outcome.status !== 'insufficient-history') lastEmergencyTokens = fallbackTokens
+                if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
+              }
+            }
+            if (!proactive) return project()
+            const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)
+            const priorTokens =
+              tokens >= threshold
+                ? await this.host.summarizer.noticeBaseline(context, options)
+                : undefined
             if (
-              proactive &&
-              !request &&
-              fallbackTokens >= window * 0.95 &&
-              fallbackTokens >= lastEmergencyTokens + 50_000 &&
+              tokens >= threshold &&
+              (priorTokens === undefined ||
+                priorTokens < threshold ||
+                tokens >= priorTokens + 50_000) &&
               !controller.signal.aborted &&
               !this.host.destroyed &&
               generation === this.host.generation
             ) {
-              const outcome = await this.host.summarizer.compactRequested(
-                'Preserve the current task, decisions, completed work and next steps.',
-                controller.signal,
-                tokens,
-                () => {
-                  withSnapshot(project())
-                }
-              )
-              if (outcome.status !== 'insufficient-history') lastEmergencyTokens = fallbackTokens
-              if (outcome.status === 'success' || outcome.status === 'cancelled') return project()
+              appendSystem({
+                role: 'system',
+                compactionNotice: tokens,
+                content: `Your context is approximately ${tokens}${window ? ` of ${window}` : ''} tokens full. Before compacting, if you have a place where you normally keep working notes, update it now with what is done, what is running, what comes next, and important decisions. Then call compact_context with one line describing what to preserve. After compaction, continue working on the current task without waiting for the user. Do not stop just because you received this notice.`,
+                timestamp: Date.now(),
+                chatMessageId: this.transcript.messages.value.at(-1)?.id,
+              })
             }
+            return project()
+          } catch (error) {
+            controller.signal.throwIfAborted()
+            if (this.host.destroyed || generation !== this.host.generation) return messages
+            console.warn('[Abele] could not prepare context compaction', error)
+            compactionUnavailable = true
+            return this.transcript
+              .getMessagesForModel()
+              .filter(
+                (message) => message.role !== 'system' || message.compactionNotice === undefined
+              )
           }
-          if (!proactive) return project()
-          const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)
-          const priorTokens =
-            tokens >= threshold
-              ? await this.host.summarizer.noticeBaseline(context, options)
-              : undefined
-          if (
-            tokens >= threshold &&
-            (priorTokens === undefined ||
-              priorTokens < threshold ||
-              tokens >= priorTokens + 50_000) &&
-            !controller.signal.aborted &&
-            !this.host.destroyed &&
-            generation === this.host.generation
-          ) {
-            appendSystem({
-              role: 'system',
-              compactionNotice: tokens,
-              content: `Your context is approximately ${tokens}${window ? ` of ${window}` : ''} tokens full. Before compacting, if you have a place where you normally keep working notes, update it now with what is done, what is running, what comes next, and important decisions. Then call compact_context with one line describing what to preserve. After compaction, continue working on the current task without waiting for the user. Do not stop just because you received this notice.`,
-              timestamp: Date.now(),
-              chatMessageId: this.transcript.messages.value.at(-1)?.id,
-            })
-          }
-          return project()
         },
         beforeToolCall: async (toolName, _id, args, permissionKey, destinationKey) => {
           // Refused before anyone is asked: approving a write that cannot run wastes a click.

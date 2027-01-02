@@ -7,7 +7,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
-import type { AgentTool, ModelConfig } from '@/ai/client'
+import type { AgentTool, Message, ModelConfig } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 
 const model = {
@@ -84,6 +84,30 @@ afterEach(async () => {
   ChatStorage.destroy()
   AgentRegistry.destroy()
   vi.restoreAllMocks()
+})
+
+it('sends legacy assistant text to the provider without rewriting the stored record', async () => {
+  const legacy = {
+    role: 'assistant',
+    content: 'Sample older answer',
+    timestamp: 1,
+  } as unknown as Message
+  const events = []
+  for await (const event of new OpenAIClient().stream(
+    session.resolveModel()!,
+    'Sample prompt',
+    [
+      { role: 'user', content: 'Sample question', timestamp: 0 },
+      legacy,
+      { role: 'user', content: 'Sample follow-up', timestamp: 2 },
+    ],
+    []
+  ))
+    events.push(event.type)
+  expect(events).toContain('done')
+  const payload = JSON.parse(String(fetch.mock.calls[0][1]?.body))
+  expect(payload.messages).toContainEqual({ role: 'assistant', content: 'Sample older answer' })
+  expect(legacy.content).toBe('Sample older answer')
 })
 
 it.each(['chat-completions', 'responses'] as const)(

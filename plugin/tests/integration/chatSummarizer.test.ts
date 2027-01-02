@@ -748,6 +748,27 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
     )
   })
 
+  it.each([undefined, NaN, Infinity, -Infinity])(
+    'estimates instead of using unreported usage %s',
+    async (totalTokens) => {
+      const stored = {
+        ...modelAssistant(50),
+        usage:
+          totalTokens === undefined
+            ? undefined
+            : {
+                ...modelAssistant(50).usage,
+                totalTokens,
+              },
+      } as Message
+      const { host } = buildHost({ messagesForModel: () => [stored] })
+      const result = await new ChatSummarizer(host).measureContext()
+      expect(result.estimated).toBe(true)
+      expect(result.fallbackTokens).toBe(result.tokens)
+      expect(Number.isFinite(result.tokens)).toBe(true)
+    }
+  )
+
   it('estimates usage after switching models and still measures without a known window', async () => {
     const { host } = buildHost({
       activeModel: () => ({ ...MODEL, id: 'sample-replacement', contextWindow: 0 }),

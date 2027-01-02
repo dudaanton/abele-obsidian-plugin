@@ -496,13 +496,15 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
         undefined,
         options.reportFailure
       )
-    } catch {
-      // Auto-compact is best-effort
+    } catch (error) {
+      if (options.atIterationBoundary) options.signal?.throwIfAborted()
+      if (options.atIterationBoundary && options.reportFailure === false) throw error
+      console.warn('[Abele] automatic compaction could not prepare context', error)
     }
   }
 
   async measureContext(
-    options: { systemPrompt?: string; signal?: AbortSignal } = {},
+    options: { systemPrompt?: string; signal?: AbortSignal; deferOversizedPrefix?: boolean } = {},
     messages = this.host.messagesForModel()
   ): Promise<{
     tokens: number
@@ -524,20 +526,30 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     const reported =
       assistant?.role === 'assistant' &&
       (marker < 0 || assistant.chatMessageId !== messages[marker].chatMessageId)
-        ? assistant.usage.totalTokens
+        ? (assistant.usage?.totalTokens ?? 0)
         : 0
-    const usage = assistant?.role === 'assistant' && assistant.model === model?.id ? reported : 0
-    const tokens =
+    const validReported = Number.isFinite(reported) && reported > 0 ? reported : 0
+    const usage =
+      assistant?.role === 'assistant' && assistant.model === model?.id ? validReported : 0
+    const historyTokens = await this.contextTokens(
+      usage > 0 ? messages.slice(lastAssistant + 1) : messages,
+      options.signal
+    )
+    const prefixTokens =
       usage > 0
-        ? usage + (await this.contextTokens(messages.slice(lastAssistant + 1), options.signal))
-        : (await this.contextTokens(messages, options.signal)) +
-          estimateTokens(options.systemPrompt ?? '') +
+        ? usage
+        : estimateTokens(options.systemPrompt ?? '') +
           estimateTokens(JSON.stringify(this.host.toolDefs()))
+    const tokens = historyTokens + prefixTokens
+    const window = model?.contextWindow || undefined
+    // Shrinking a short transcript cannot make an oversized fixed request prefix fit.
+    const oversizedPrefix =
+      options.deferOversizedPrefix && usage === 0 && window && prefixTokens >= window
     options.signal?.throwIfAborted()
     return {
       tokens,
-      fallbackTokens: Math.max(tokens, reported),
-      window: model?.contextWindow || undefined,
+      fallbackTokens: Math.max(oversizedPrefix ? historyTokens : tokens, validReported),
+      window,
       estimated: usage <= 0,
     }
   }
@@ -614,6 +626,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     let from = Math.min(incoming, Math.max(0, messages.length - 2))
     if (
       assistant?.role === 'assistant' &&
+      Array.isArray(assistant.content) &&
       assistant.content.some((part) => part.type === 'toolCall')
     )
       from = Math.min(from, lastAssistant)
@@ -624,6 +637,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       const call = messages.findIndex(
         (message) =>
           message.role === 'assistant' &&
+          Array.isArray(message.content) &&
           message.content.some((part) => part.type === 'toolCall' && part.id === result.toolCallId)
       )
       if (call >= 0) from = Math.min(from, call)
@@ -643,15 +657,18 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       const content =
         typeof message.content === 'string'
           ? message.content
-          : message.content
-              .map((part) => {
-                if (part.type === 'text') return part.text
-                if (part.type === 'thinking') return part.thinking
-                if (part.type === 'toolCall') return part.name + JSON.stringify(part.arguments)
-                // Do not count base64 or a file URL as text tokens. Image pricing is model-specific.
-                return ''
-              })
-              .join('\n')
+          : Array.isArray(message.content)
+            ? message.content
+                .map((part) => {
+                  if (part?.type === 'text') return part.text
+                  if (!part) return ''
+                  if (part.type === 'thinking') return part.thinking
+                  if (part.type === 'toolCall') return part.name + JSON.stringify(part.arguments)
+                  // Do not count base64 or a file URL as text tokens. Image pricing is model-specific.
+                  return ''
+                })
+                .join('\n')
+            : ''
       let entry = this.tokenEstimates.get(message)
       if (!entry || entry.text !== content) {
         entry = { text: content, tokens: estimateTokens(content) }
@@ -676,6 +693,15 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
   private renderForSummary(messages: Message[], previewLength?: number): string {
     const cut = (text: string): string =>
       previewLength && text.length > previewLength ? `${text.slice(0, previewLength)}…` : text
+    const textOf = (content: Message['content']): string =>
+      typeof content === 'string'
+        ? content
+        : Array.isArray(content)
+          ? content
+              .filter((part): part is TextContent => part?.type === 'text')
+              .map((part) => part.text)
+              .join('')
+          : ''
 
     return messages
       .map((m) => {
@@ -684,20 +710,11 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           // A turn with attachments carries its content as parts rather than a string, so the
           // text has to be read out of them — interpolating the array would hand the model
           // `[object Object]` in place of everything the user wrote.
-          const text =
-            typeof m.content === 'string'
-              ? m.content
-              : m.content
-                  .filter((part): part is TextContent => part.type === 'text')
-                  .map((part) => part.text)
-                  .join('')
+          const text = textOf(m.content)
           return text ? `[user]: ${cut(text)}` : null
         }
         if (m.role === 'assistant') {
-          const text = m.content
-            .filter((b): b is TextContent => b.type === 'text')
-            .map((b) => b.text)
-            .join('')
+          const text = textOf(m.content)
           return text ? `[assistant]: ${cut(text)}` : null
         }
         if (m.role === 'toolResult') {
@@ -706,7 +723,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           if (m.toolName === 'current_location') {
             return '[tool current_location]: [Location result redacted]'
           }
-          return `[tool ${m.toolName}]: ${cut(m.content.map((c) => c.text).join(''))}`
+          return `[tool ${m.toolName}]: ${cut(textOf(m.content))}`
         }
         return null
       })

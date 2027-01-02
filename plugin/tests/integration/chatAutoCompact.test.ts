@@ -253,6 +253,61 @@ afterEach(() => {
 })
 
 describe('automatic compaction inside a tool loop', () => {
+  it.each([10, 800])(
+    'answers a legacy context with no usage and %i words of history',
+    async (size) => {
+      usage = 50
+      AbeleConfig.getInstance().ai.providers[0].models[0].contextWindow = 2000
+      AbeleConfig.getInstance().ai.agents[0].compactAtTokens = 600
+      const history = (session as unknown as { allInternalMessages: Message[] }).allInternalMessages
+      history[1] = {
+        role: 'assistant',
+        content: 'sample '.repeat(size),
+        timestamp: 1,
+        chatMessageId: 'sample-prior-answer',
+      } as unknown as Message
+      vi.mocked(session.getTools).mockReturnValue([
+        ...session.getTools(),
+        createCompactContextTool(),
+      ])
+      await session.sendMessage('Inspect the sample')
+      expect(session.messages.value.at(-1)?.content).toBe('Finished')
+      expect(
+        requests[0].some(
+          (message) => message.role === 'system' && message.compactionNotice !== undefined
+        )
+      ).toBe(size === 800)
+    }
+  )
+
+  it('continues with ordinary history when proactive measurement throws', async () => {
+    const failure = new Error('Sample measurement error')
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(session.summarizer, 'measureContext').mockRejectedValue(failure)
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    await session.sendMessage('Inspect the sample')
+    expect(session.messages.value.at(-1)?.content).toBe('Finished')
+    expect(
+      requests[0].some(
+        (message) => message.role === 'system' && message.compactionNotice !== undefined
+      )
+    ).toBe(false)
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('compaction'), failure)
+  })
+
+  it('stops without a provider request when aborted during measurement', async () => {
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(session.summarizer, 'measureContext').mockImplementation(async (options) => {
+      session.abort()
+      options?.signal?.throwIfAborted()
+      throw new Error('The sample signal was not aborted')
+    })
+    await session.sendMessage('Inspect the sample')
+    expect(requests).toEqual([])
+    expect(warning).not.toHaveBeenCalled()
+  })
+
   it('refuses manual compaction while approval is pending', async () => {
     vi.spyOn(session, 'needsApproval').mockReturnValue(true)
     await session.sendMessage('Inspect the sample')
