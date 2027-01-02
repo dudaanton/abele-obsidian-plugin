@@ -61,6 +61,27 @@ it('edits replacement text rather than escaped JSON', async () => {
   wrapper.unmount()
 })
 
+it('does not carry edited arguments over when a pending card receives another call', async () => {
+  const wrapper = approval('edit', { path: EXISTING, old_string: 'Before', new_string: 'First' })
+  try {
+    await wrapper.setProps({ message: { ...wrapper.props('message'), toolCallId: 'sample-first' } })
+    await chooseApproval(wrapper, 'Edit before allowing')
+    await wrapper.get('textarea').setValue('Revised first call')
+    await wrapper.setProps({
+      message: {
+        ...wrapper.props('message'),
+        toolCallId: 'sample-second',
+        toolParams: { path: EXISTING, old_string: 'Before', new_string: 'Second' },
+      },
+    })
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    await chooseApproval(wrapper, 'Edit before allowing')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Second')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 let app: FakeApp
 
 beforeEach(() => {

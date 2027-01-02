@@ -435,7 +435,7 @@ import NodeFilePreview from './toolApproval/NodeFilePreview.vue'
 import NodePromptBody from './toolApproval/NodePromptBody.vue'
 import ChatToolFiles from './chat/ChatToolFiles.vue'
 import { completeToolPathArgument } from '@/ai/toolFiles'
-import { ref, computed, onUnmounted, watch } from 'vue'
+import { ref, computed, onUnmounted, watch, shallowRef } from 'vue'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Input from './obsidian/Input.vue'
@@ -477,7 +477,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [choice: 'allow' | 'deny', value?: string]; stop: [] }>()
 const managerApproval = computed(() => describeManagerApproval(props.nodePrompt))
-const nodeValue = ref('')
+
 const obsidianCall = computed(
   () => props.nodePrompt?.run_id === `obsidian:${props.message.toolCallId}`
 )
@@ -501,7 +501,25 @@ const listenerChanged = computed(() => {
   const selected = listenerSelection.value
   return selected?.path !== review.path || selected?.hash !== review.revision
 })
-const isEditing = ref(false)
+// Edited arguments belong to the call for which editing began, even if this card is reused.
+const callId = computed(() =>
+  props.nodePrompt
+    ? JSON.stringify([
+        props.nodePrompt.session_id,
+        props.nodePrompt.prompt_id,
+        props.nodePrompt.revision,
+      ])
+    : (props.message.toolCallId ?? props.message.id)
+)
+const editedNodeAnswer = shallowRef<{ call: string; value: string }>()
+const nodeValue = computed({
+  get: () => (editedNodeAnswer.value?.call === callId.value ? editedNodeAnswer.value.value : ''),
+  set: (value: string) => {
+    editedNodeAnswer.value = { call: callId.value, value }
+  },
+})
+const edited = shallowRef<{ call: string; args: string }>()
+const isEditing = computed(() => !!callId.value && edited.value?.call === callId.value)
 const originalOpen = ref(false)
 const nodeCommand = computed(() => {
   return commandText(props.nodePrompt?.input)
@@ -518,7 +536,12 @@ watch(
   },
   { immediate: true }
 )
-const editedArgs = ref(JSON.stringify(props.message.toolParams, null, 2))
+const editedArgs = computed({
+  get: () => (isEditing.value ? (edited.value?.args ?? '') : ''),
+  set: (args: string) => {
+    if (isEditing.value && callId.value) edited.value = { call: callId.value, args }
+  },
+})
 const params = computed(() => props.message.toolParams || {})
 const nodeFileApproval = computed(
   () =>
@@ -884,15 +907,19 @@ const stop = () => {
 }
 
 const toggleEdit = () => {
-  if (!isEditing.value) {
-    const content = contentKey.value ? params.value[contentKey.value] : undefined
-    editedArgs.value = contentKey.value
-      ? typeof content === 'string'
-        ? content
-        : JSON.stringify(content ?? '')
-      : JSON.stringify(params.value, null, 2)
+  const call = callId.value
+  if (!call) return
+  if (isEditing.value) {
+    edited.value = undefined
+    return
   }
-  isEditing.value = !isEditing.value
+  const content = contentKey.value ? params.value[contentKey.value] : undefined
+  const args = contentKey.value
+    ? typeof content === 'string'
+      ? content
+      : JSON.stringify(content ?? '')
+    : JSON.stringify(params.value, null, 2)
+  edited.value = { call, args }
 }
 </script>
 

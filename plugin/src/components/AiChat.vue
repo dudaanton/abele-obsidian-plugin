@@ -309,7 +309,11 @@
         </div>
 
         <!-- Tool approval -->
-        <AiToolApproval v-if="pendingApprovalMessage" :message="pendingApprovalMessage" />
+        <AiToolApproval
+          v-if="pendingApprovalMessage"
+          :key="pendingApprovalMessage.toolCallId"
+          :message="pendingApprovalMessage"
+        />
 
         <!-- Questions tool -->
         <ChatQuestionCard
