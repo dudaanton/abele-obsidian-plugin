@@ -92,10 +92,10 @@
         <template #leading>
           <FileThumb
             :key="image.path"
-            :kind="image.url ? image.mediaType : 'other'"
-            :src="image.broken ? undefined : (image.thumbnailUrl ?? undefined)"
+            :kind="image.poster ? 'image' : image.url ? image.mediaType : 'other'"
+            :src="image.broken ? undefined : (image.poster ?? image.thumbnailUrl ?? undefined)"
             :icon="image.url ? undefined : 'image-off'"
-            @media-result="(kind, loaded) => onRemoteMedia(image, kind, loaded)"
+            @media-result="(kind, loaded) => onEditMedia(image, kind, loaded)"
           />
         </template>
         <span class="abele-gallery__edit-name" :title="image.path">{{
@@ -109,9 +109,10 @@
         </template>
         <template #actions>
           <ObsidianIcon
+            v-if="coverNote && (image.type === 'local' || remoteCover(image))"
             icon="image"
             :tooltip="t('screens.gallery.coverTip')"
-            :disabled="!image.url || image.type !== 'local'"
+            :disabled="!image.url"
             @click="setAsCover(index)"
           />
           <ObsidianIcon
@@ -336,6 +337,7 @@
       :images="viewerImages"
       :start-index="viewerStartIndex"
       :gallery-file-path="gallery.filePath"
+      :readonly="gallery.readonly"
       @close="viewerOpen = false"
       @image-changed="imageVersion++"
     />
@@ -369,6 +371,7 @@ import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
 import { t } from '@/i18n'
 import {
+  galleryCoverAddress,
   galleryItemName,
   galleryMedia,
   isMediaPath,
@@ -646,6 +649,7 @@ const resolvedImages = computed(() => {
       key,
       thumbnailUrl,
       poster: media?.poster,
+      coverAddress: media ? galleryCoverAddress(media) : undefined,
       stage: imageStages.value[index] ?? (key ? 'unobserved' : 'original'),
       alt: image.alt,
       type: image.type,
@@ -850,14 +854,41 @@ function slideBy(dir: number) {
 
 // --- Edit mode actions ---
 
-async function setAsCover(index: number) {
+const coverNote = computed(() => {
+  void vaultTick.value
+  if (props.gallery.readonly) return undefined
   const { app } = GlobalStore.getInstance()
-  const image = props.gallery.images[index]
-  const mediaFile = app.metadataCache.getFirstLinkpathDest(image.path, props.gallery.filePath)
-  if (!(mediaFile instanceof TFile)) return
-  const noteFile = app.vault.getAbstractFileByPath(props.gallery.filePath)
-  if (!(noteFile instanceof TFile)) return
-  await chooseCover(mediaFile, noteFile)
+  const file = app.vault.getAbstractFileByPath(props.gallery.filePath)
+  return file instanceof TFile && file.extension === 'md' ? file : undefined
+})
+
+type ResolvedImage = (typeof resolvedImages.value)[number]
+const editMediaLoaded = ref(new WeakMap<GalleryImageEntry, string>())
+function onEditMedia(image: ResolvedImage, kind: 'image' | 'video', loaded: boolean) {
+  onRemoteMedia(image, kind, loaded)
+  if (image.type !== 'remote') return
+  if (loaded && image.coverAddress) editMediaLoaded.value.set(image.entry, image.coverAddress)
+  else editMediaLoaded.value.delete(image.entry)
+}
+
+function remoteCover(image: ResolvedImage) {
+  return coverNote.value && image.coverAddress === editMediaLoaded.value.get(image.entry)
+    ? image.coverAddress
+    : undefined
+}
+
+async function setAsCover(index: number) {
+  const note = coverNote.value
+  const image = resolvedImages.value[index]
+  if (!note || !image) return
+  if (image.type === 'local') {
+    const { app } = GlobalStore.getInstance()
+    const file = app.metadataCache.getFirstLinkpathDest(image.path, props.gallery.filePath)
+    if (file instanceof TFile) await chooseCover(file, note)
+  } else {
+    const address = remoteCover(image)
+    if (address) await chooseCover(address, note)
+  }
 }
 
 function removeImage(index: number) {

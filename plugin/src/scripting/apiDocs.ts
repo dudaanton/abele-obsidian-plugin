@@ -78,7 +78,7 @@ All async. Full vault access — no scope restrictions.
 | \`find(opts)\` | \`string[]\` | Search files (see below) |
 | \`replace(path, actions)\` | \`string\` | Apply replacement actions to a file (see below) |
 | \`open(path)\` | — | Open a file in the Obsidian editor |
-| \`setCover(notePath, mediaPath?)\` | — | Set cover image for a note. If mediaPath omitted, uses first media embed in note. Handles video thumbnails automatically |
+| \`setCover(notePath, mediaPath?)\` | — | Set cover image from a vault path or HTTP(S) image address. If mediaPath omitted, uses first media embed in note. Handles video thumbnails automatically |
 | \`noteInfo(path)\` | \`object\` | What a note is, ready for a card (see below) |
 
 A name cannot carry \`* " \\ / < > : | ?\`, nor \`#\`, \`^\`, \`[\` or \`]\` — a wikilink cannot point
@@ -95,7 +95,7 @@ const n = await noteInfo('Notes/Aftersun.md')
 // n.title                             — frontmatter \`title\`, else the file name
 // n.frontmatter, n.tags               — properties as objects; tags without \`#\`, frontmatter and body together
 // n.created, n.modified               — ISO timestamps
-// n.cover                             — frontmatter \`cover\`, else the first image embed, as a vault path — or null
+// n.cover                             — frontmatter \`cover\`, else the first image embed, as a vault path or HTTP(S) address — or null
 // n.body                              — the markdown without frontmatter, for \`Markdown({ text: n.body, filePath: n.path })\`
 // n.text                              — the prose: no markup, embeds or \`::abele-gallery::\` markers, lines kept
 // n.excerpt                           — the first ~280 characters of \`text\`, cut at a word

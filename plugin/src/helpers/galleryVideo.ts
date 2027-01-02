@@ -4,6 +4,7 @@ import { videoPlaybackUrl } from './galleryUtils'
 interface VideoSource {
   src?: string | null
   poster?: string
+  onPosterLoad?: () => void
 }
 
 const cleanup = new WeakMap<HTMLVideoElement, () => void>()
@@ -48,6 +49,7 @@ function setSource(video: HTMLVideoElement, { value, oldValue }: DirectiveBindin
         )
       }
       if (!video.played.length && video.paused) video.setAttribute('poster', poster)
+      value.onPosterLoad?.()
     }
     image.onerror = () => {
       clearPosterRatio()

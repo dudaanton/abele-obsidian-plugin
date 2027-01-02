@@ -158,3 +158,10 @@ describe('file cards on a phone', () => {
     expect(menu.items.map((i) => i.title)).toEqual(['Open', 'Choose another file', 'Remove'])
   })
 })
+
+it('shows a remote cover with its full address', async () => {
+  const address = 'https://example.test/sample.svg?size=160#preview'
+  draw({ entries: [address], multiple: false, imagesOnly: true })
+  await flushPromises()
+  expect(cards()[0].get('img').attributes('src')).toBe(address)
+})

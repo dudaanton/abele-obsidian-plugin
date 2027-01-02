@@ -1,3 +1,4 @@
+import { isHttpUrl } from '@/helpers/resourceUrl'
 import { t } from '@/i18n'
 import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -96,7 +97,7 @@ async function generateVideoThumbnail(videoBuffer: ArrayBuffer): Promise<ArrayBu
  * For videos, generates a thumbnail first.
  */
 export async function setCoverFromMedia(
-  mediaFile: TFile,
+  mediaFile: TFile | string,
   noteFile: TFile,
   signal?: AbortSignal,
   app = GlobalStore.getInstance().app
@@ -105,7 +106,10 @@ export async function setCoverFromMedia(
 
   let coverPath: string
 
-  if (VIDEO_EXTENSIONS.includes(mediaFile.extension.toLowerCase())) {
+  if (typeof mediaFile === 'string') {
+    if (!isHttpUrl(mediaFile)) throw new Error('Invalid HTTP(S) cover address')
+    coverPath = mediaFile
+  } else if (VIDEO_EXTENSIONS.includes(mediaFile.extension.toLowerCase())) {
     const videoBuffer = await app.vault.readBinary(mediaFile)
     const thumbBuffer = await generateVideoThumbnail(videoBuffer)
     signal?.throwIfAborted()
@@ -142,7 +146,7 @@ export async function setCoverFromMedia(
 }
 
 /** A cover chosen by hand: a failure is said on screen. A script is given the error instead. */
-export const chooseCover = (mediaFile: TFile, noteFile: TFile): Promise<void> =>
+export const chooseCover = (mediaFile: TFile | string, noteFile: TFile): Promise<void> =>
   sayFailure('area.coverNotSet', () => setCoverFromMedia(mediaFile, noteFile))
 
 /**

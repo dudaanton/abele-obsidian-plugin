@@ -49,8 +49,8 @@
         >
           <video
             v-if="displayUrl && !failed && !loading && !media?.broken && media?.kind === 'video'"
-            :key="'video:' + currentImage.path"
-            v-gallery-video="{ src: displayUrl, poster: media.poster }"
+            :key="'video:' + currentIndex + ':' + currentImage.path"
+            v-gallery-video="{ src: displayUrl, poster: media.poster, onPosterLoad }"
             class="abele-gallery-viewer__video"
             controls
             playsinline
@@ -62,7 +62,7 @@
           />
           <img
             v-else-if="displayUrl && !failed && !loading && !media?.broken"
-            :key="currentImage.path"
+            :key="currentIndex + ':' + currentImage.path"
             ref="imageEl"
             :src="displayUrl"
             :alt="currentImage.alt"
@@ -70,7 +70,7 @@
             :style="imageStyle"
             draggable="false"
             @click.stop
-            @load="fit"
+            @load="onImageLoad"
             @error="onMediaResult('image', false)"
           />
           <EmptyState
@@ -129,7 +129,7 @@
           @click="downloadImage"
         />
         <ObsidianIcon
-          v-if="isLocal && !snapshot"
+          v-if="!snapshot && (isLocal || coverSource)"
           icon="more-horizontal"
           :tooltip="t('screens.viewer.more')"
           @click="showMoreMenu"
@@ -171,6 +171,7 @@ import { vaultUrl } from '@/helpers/vaultUrl'
 import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
 import {
+  galleryCoverAddress,
   galleryItemName,
   galleryMedia,
   remoteGalleryFileName,
@@ -192,6 +193,7 @@ const props = defineProps<{
   /** A viewer opened above one of our dialogs owns Escape before the host's dialog scope. */
   stacked?: boolean
   snapshot?: boolean
+  readonly?: boolean
   isActive?: () => boolean
   chatId?: string
   /** An unsent image: the drawing returned to the chat replaces this attachment. */
@@ -294,7 +296,24 @@ const displayUrl = computed(
     urlOverride.value ||
     (media.value && sourceUrl.value === currentImage.value.path ? media.value.src : sourceUrl.value)
 )
+const mediaLoaded = ref(false)
+const posterLoaded = ref(false)
+watch(currentImage, () => {
+  mediaLoaded.value = false
+  posterLoaded.value = false
+})
+
+function onPosterLoad() {
+  posterLoaded.value = true
+}
+
+function onImageLoad() {
+  onMediaResult('image', true)
+  fit()
+}
+
 function onMediaResult(kind: MediaType, loaded: boolean) {
+  mediaLoaded.value = loaded
   const path = currentImage.value.path
   if (currentImage.value.type === 'remote' && media.value?.ambiguous) {
     const attempt = reportGalleryMedia(path, mediaAttempt.value, kind, loaded)
@@ -660,13 +679,27 @@ async function downloadImage() {
   }
 }
 
-async function setAsCover() {
-  const mediaFile = resolveFile()
-  if (!mediaFile) return
+function coverNote() {
+  if (props.snapshot || props.readonly) return
   const { app } = GlobalStore.getInstance()
-  const noteFile = app.vault.getAbstractFileByPath(props.galleryFilePath)
-  if (!(noteFile instanceof TFile)) return
-  await chooseCover(mediaFile, noteFile)
+  const file = app.vault.getAbstractFileByPath(props.galleryFilePath)
+  if (file instanceof TFile && file.extension === 'md') return file
+}
+
+const coverSource = computed(() => {
+  if (failed.value || loading.value || !coverNote()) return undefined
+  if (isLocal.value) return resolveFile()
+  if (currentImage.value.type === 'remote' && media.value) {
+    const loaded = media.value.kind === 'video' ? posterLoaded.value : mediaLoaded.value
+    if (loaded) return galleryCoverAddress(media.value, displayUrl.value)
+  }
+  return undefined
+})
+
+async function setAsCover() {
+  const source = coverSource.value
+  const note = coverNote()
+  if (source && note) await chooseCover(source, note)
 }
 
 function showMoreMenu(e: MouseEvent) {
@@ -690,23 +723,29 @@ function showMoreMenu(e: MouseEvent) {
         .setIcon('minimize-2')
         .onClick(() => reduceSize())
     )
+  }
+  if (coverSource.value) {
     menu.addItem((item) =>
       item
         .setTitle(t('screens.viewer.setCover'))
         .setIcon('image')
-        .onClick(() => setAsCover())
-    )
-    if (AbeleConfig.getInstance().ai.enabled) {
-      menu.addItem((item) =>
-        item
-          .setTitle(t('screens.viewer.toAgent'))
-          .setIcon('bot')
-          .onClick(() => {
-            const file = resolveFile()
-            if (file) useFilesInAgent([file])
+        .onClick(() => {
+          void setAsCover().catch((): void => {
+            // chooseCover already displayed the failure.
           })
-      )
-    }
+        })
+    )
+  }
+  if (isLocal.value && AbeleConfig.getInstance().ai.enabled) {
+    menu.addItem((item) =>
+      item
+        .setTitle(t('screens.viewer.toAgent'))
+        .setIcon('bot')
+        .onClick(() => {
+          const file = resolveFile()
+          if (file) void useFilesInAgent([file])
+        })
+    )
   }
   menu.showAtPosition({ x: e.clientX, y: e.clientY })
 }

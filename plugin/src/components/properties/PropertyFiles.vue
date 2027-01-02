@@ -64,7 +64,7 @@ import { Menu, Platform, type TFile } from 'obsidian'
 import Card from '../obsidian/Card.vue'
 import Icon from '../obsidian/Icon.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { isExternalSource, resolveVaultFile } from '@/helpers/resourceUrl'
+import { coverLink, isExternalSource, isHttpUrl, resolveVaultFile } from '@/helpers/resourceUrl'
 import { pickAnyFile } from '@/helpers/suggesters/VaultFilePicker'
 import { KIND_ICONS, fileKind, linkTarget, withEntry, withoutEntry } from '@/properties/values'
 import { thumbnailOf } from '@/properties/thumbnails'
@@ -100,7 +100,8 @@ const cards = computed<Entry[]>(() => {
     const occurrence = occurrences.get(value) ?? 0
     occurrences.set(value, occurrence + 1)
     const key = `${occurrence}:${value}`
-    const target = linkTarget(value) ?? value
+    const cover = props.imagesOnly ? coverLink(value) : null
+    const target = cover && isHttpUrl(cover) ? cover : (linkTarget(value) ?? value)
     if (isExternalSource(target))
       return { key, value, title: target, icon: 'link', file: null, url: target, openable: true }
     const file = resolveVaultFile(target, props.sourcePath)

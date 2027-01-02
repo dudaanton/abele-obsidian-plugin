@@ -1,3 +1,4 @@
+import { isHttpUrl } from '@/helpers/resourceUrl'
 import { attributedApp } from '@/automations/attributedApp'
 import { hashScriptFile } from './uploadFiles'
 import { multipartFetch, type Multipart } from './multipart'
@@ -974,8 +975,11 @@ export function buildScriptContext(opts: {
       if (!(noteFile instanceof TFile)) throw new Error(`Note not found: ${notePath}`)
 
       if (mediaPath) {
-        const mediaFile = app.vault.getAbstractFileByPath(mediaPath)
-        if (!(mediaFile instanceof TFile)) throw new Error(`Media not found: ${mediaPath}`)
+        const mediaFile = isHttpUrl(mediaPath)
+          ? mediaPath
+          : app.vault.getAbstractFileByPath(mediaPath)
+        if (typeof mediaFile !== 'string' && !(mediaFile instanceof TFile))
+          throw new Error(`Media not found: ${mediaPath}`)
         await setCoverFromMedia(mediaFile, noteFile, s, app)
       } else {
         const content = await app.vault.cachedRead(noteFile)

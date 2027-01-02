@@ -10,6 +10,16 @@ import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { vaultUrl } from './vaultUrl'
 
+/** A plain web address, kept as written for storage and rendering. */
+export function isHttpUrl(value: string): boolean {
+  if (!/^https?:\/\/[^/\s]/i.test(value) || /[\s\\]/.test(value)) return false
+  try {
+    return !!new URL(value).hostname
+  } catch {
+    return false
+  }
+}
+
 /** Anything with a scheme, a leading slash or a data URL is already a URL: left alone. */
 export function isExternalSource(src: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')

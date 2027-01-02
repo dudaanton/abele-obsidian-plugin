@@ -5,6 +5,7 @@
       :src="src"
       alt=""
       loading="lazy"
+      @load="emit('media-result', 'image', true)"
       @error="onError('image')"
     />
     <video

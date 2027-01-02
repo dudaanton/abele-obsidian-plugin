@@ -11,7 +11,7 @@
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { parseGalleryHeader } from '@/helpers/galleryUtils'
-import { coverLink, resolveVaultFile } from '@/helpers/resourceUrl'
+import { coverLink, isHttpUrl, resolveVaultFile } from '@/helpers/resourceUrl'
 import { frontmatterProperties } from '@/properties/noteCache'
 
 export interface NoteInfo {
@@ -27,7 +27,7 @@ export interface NoteInfo {
   /** ISO timestamps from the file system. */
   created: string
   modified: string
-  /** The first picture: the frontmatter `cover`, else the first image embed. A vault path. */
+  /** The first picture: the frontmatter `cover`, else the first image embed. A vault path or HTTP(S) address. */
   cover: string | null
   /** The markdown without its frontmatter — what `Markdown` should render. */
   body: string
@@ -127,10 +127,11 @@ function tagsOf(
   return [...out]
 }
 
-/** A `cover` written as `[[x]]`, `![[x]]` or a path, as the file it names. */
+/** A `cover` written as `[[x]]`, `![[x]]` or a path, as a vault path or web address. */
 function coverOf(frontmatter: Record<string, unknown>, body: string, path: string): string | null {
   const candidates: string[] = []
   const declared = coverLink(frontmatter.cover)
+  if (declared && isHttpUrl(declared)) return declared
   if (declared) candidates.push(declared)
   const embedded = firstImageLink(body)
   if (embedded) candidates.push(embedded)

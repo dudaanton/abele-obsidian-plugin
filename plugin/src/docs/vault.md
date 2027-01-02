@@ -123,7 +123,7 @@ note that has these shows them on its card; a script's `noteInfo` returns the co
 | Property      | Meaning                                                                             |
 | ------------- | ----------------------------------------------------------------------------------- |
 | `description` | One or two sentences on what the note is; a card shows the first two lines          |
-| `cover`       | A picture: `"[[poster.jpg]]"`, a vault path, or a web address. Shown as a thumbnail |
+| `cover`       | A picture: `"[[poster.jpg]]"`, a vault path, or an HTTP(S) image address. Shown as a thumbnail |
 
 Worth filling on notes that are linked from many places — a person, a place, a film — so the
 list of backlinks says what each one is without opening it.

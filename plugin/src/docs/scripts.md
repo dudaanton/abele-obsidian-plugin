@@ -267,6 +267,10 @@ A script that needs numbers — totals, averages, a trend, a correlation — tak
 `analyze_data` does, as an object, and money totals come out exact to the cent. The spec is the
 `analytics` section of this reference.
 
+For note covers, `app.noteInfo(path).cover` returns the vault path or HTTP(S) image address.
+`app.setCover(notePath, mediaPath)` accepts either form. An image address is stored directly
+in the note’s `cover` property.
+
 ## Books (reader library)
 
 `books.list()` returns snapshots of **every reader-compatible file** in the vault, not book

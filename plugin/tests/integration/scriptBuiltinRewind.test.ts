@@ -83,18 +83,23 @@ it('records script-started agent edits without borrowing the parent approval or 
   expect(await env.app.vault.read(env.app.vault.getFileByPath('Notes/sample.md')!)).toBe('original')
 })
 
-it('records frontmatter changed by setCover', async () => {
-  await close()
-  await script.setCover('Notes/sample.md', 'Media/sample.png')
-  await log.flush()
-  expect(paths()).toEqual(['Notes/sample.md'])
-  expect(
-    env.app.metadataCache.getFileCache(env.app.vault.getFileByPath('Notes/sample.md')!)?.frontmatter
-      ?.cover
-  ).toBe('Media/sample.png')
-  await log.apply(await log.planSince(0))
-  expect(await env.app.vault.read(env.app.vault.getFileByPath('Notes/sample.md')!)).toBe('original')
-})
+it.each(['Media/sample.png', 'https://example.test/cover.png?size=160#preview'])(
+  'records frontmatter changed by setCover for %s',
+  async (source) => {
+    await close()
+    await script.setCover('Notes/sample.md', source)
+    await log.flush()
+    expect(paths()).toEqual(['Notes/sample.md'])
+    expect(
+      env.app.metadataCache.getFileCache(env.app.vault.getFileByPath('Notes/sample.md')!)
+        ?.frontmatter?.cover
+    ).toBe(source)
+    await log.apply(await log.planSince(0))
+    expect(await env.app.vault.read(env.app.vault.getFileByPath('Notes/sample.md')!)).toBe(
+      'original'
+    )
+  }
+)
 
 it('records the generated video thumbnail and its cover property', async () => {
   await env.app.vault.createBinary('Media/sample.mp4', new Uint8Array([1]).buffer)

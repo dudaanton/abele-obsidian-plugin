@@ -1,6 +1,6 @@
 import { defineComponent, h, withDirectives } from 'vue'
 import { vGalleryVideo } from '@/helpers/galleryVideo'
-import { Notice } from 'obsidian'
+import { Menu, Notice } from 'obsidian'
 import { request } from '@/helpers/http'
 import { trackMigration } from '../helpers/migrateView'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -30,11 +30,20 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
-async function open(isActive?: () => boolean, entries: ViewerImage[] = images, snapshot = false) {
-  ;(GlobalStore.getInstance() as any)._app = buildFakeVault([])
+async function open(
+  isActive?: () => boolean,
+  entries: ViewerImage[] = images,
+  snapshot = false,
+  galleryFilePath = '',
+  readonly = false
+) {
+  ;(GlobalStore.getInstance() as any)._app = buildFakeVault([
+    { path: 'Sample.md', content: '' },
+    { path: 'sample.canvas', content: '{}' },
+  ])
   wrapper = mount(GalleryViewer, {
     attachTo: isActive ? document.body : undefined,
-    props: { images: entries, startIndex: 0, galleryFilePath: '', isActive, snapshot },
+    props: { images: entries, startIndex: 0, galleryFilePath, isActive, snapshot, readonly },
     global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
   })
   await flushPromises()
@@ -506,7 +515,12 @@ it.each(['load', 'error'])('defers the poster and handles its %s event', async (
   try {
     const src = 'https://media.example/sample.mp4'
     const path = src + '#poster=still.jpg'
-    const viewer = await open(undefined, [{ type: 'remote', path, url: path, alt: 'Sample video' }])
+    const viewer = await open(
+      undefined,
+      [{ type: 'remote', path, url: path, alt: 'Sample video' }],
+      false,
+      'Sample.md'
+    )
     const video = viewer.get('video')
     expect(video.attributes('src')).toBe(src)
     expect(video.attributes('preload')).toBe('none')
@@ -528,6 +542,8 @@ it.each(['load', 'error'])('defers the poster and handles its %s event', async (
     } finally {
       createElement.mockRestore()
     }
+    await flushPromises()
+    expect(viewer.find('[aria-label^="More"]').exists()).toBe(event === 'load')
     if (event === 'load') {
       expect(video.attributes('poster')).toBe(image.src)
       expect(ratio()).toBe('90 / 160')
@@ -609,3 +625,29 @@ it.each([
   const viewer = await open(undefined, [{ type, path, url: path, alt: 'Sample video' }])
   expect(viewer.attributes('title')).toBe(title)
 })
+
+it('offers only the cover action for a decoded remote image and hides it on failure', async () => {
+  const viewer = await open(undefined, images, false, 'Sample.md')
+  const more = '[aria-label^="More"]'
+  expect(viewer.find(more).exists()).toBe(false)
+  await viewer.get('img').trigger('load')
+  const show = vi.spyOn(Menu.prototype, 'showAtPosition')
+  await viewer.get(more).trigger('click')
+  expect((show.mock.contexts[0] as Menu).items.map((item) => item.title)).toEqual(['Set as cover'])
+  await viewer.get('img').trigger('error')
+  expect(viewer.find(more).exists()).toBe(false)
+})
+
+it.each([
+  ['Sample.md', true, false],
+  ['Sample.md', false, true],
+  ['sample.canvas', false, false],
+  ['missing.md', false, false],
+] as const)(
+  'hides remote cover for %s (snapshot %s, readonly %s)',
+  async (path, snapshot, readonly) => {
+    const viewer = await open(undefined, images, snapshot, path, readonly)
+    await viewer.get('img').trigger('load')
+    expect(viewer.find('[aria-label^="More"]').exists()).toBe(false)
+  }
+)

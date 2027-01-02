@@ -1,3 +1,4 @@
+import { isHttpUrl } from './resourceUrl'
 import { shallowReactive } from 'vue'
 import { GALLERY_IMAGE_EXTENSIONS as IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from '@/media/extensions'
 
@@ -170,6 +171,11 @@ export function galleryMedia(path: string, attempt?: GalleryMediaAttempt) {
     poster,
     markedExtension: mark?.startsWith('.') ? mark.slice(1) : undefined,
   }
+}
+
+export function galleryCoverAddress(media: ReturnType<typeof galleryMedia>, imageSrc = media.src) {
+  const address = media.kind === 'video' ? media.poster : imageSrc
+  return !media.broken && address && isHttpUrl(address) ? address : undefined
 }
 
 /** Only an actual image error starts an attempt. Only decoded video metadata is shared. */

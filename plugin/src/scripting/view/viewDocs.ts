@@ -279,7 +279,7 @@ different shape from the button beside it. The rules the plugin holds itself to:
   rendered text, a \`Row\` of \`Button\`s among the \`children\` for what can be done with it.
   \`Grid\` is for tiles that sit side by side.
 - **Ask \`noteInfo(path)\` for what a note is.** It returns the title, the dates, the tags, the
-  cover as a real vault path, the body without frontmatter, the prose without markup and an
+  cover as a vault path or HTTP(S) address, the body without frontmatter, the prose without markup and an
   excerpt of it. Cutting frontmatter and pictures out of \`read()\` by hand is how a card ends
   up showing \`::abele-gallery::\` as text and a broken image where the poster should be.
 - **No sizes or colours of your own.** Obsidian's variables — \`var(--size-4-2)\`,
@@ -383,7 +383,7 @@ await v.open()
 \`\`\`
 
 Everything on the card is the kit's: the buttons are the same buttons as the rest of the
-plugin, the cover is a real vault path, and the excerpt has no frontmatter or gallery marker
+plugin, the cover is a vault path or HTTP(S) address, and the excerpt has no frontmatter or gallery marker
 in it, because \`noteInfo\` took those off. For the whole note rendered — links, pictures,
 galleries — put \`new Markdown({ text: n.body, filePath: n.path })\` among the children.
 

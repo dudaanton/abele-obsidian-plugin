@@ -66,18 +66,19 @@ const PRELUDE = `
       hit: hit ? (hit.className || hit.tagName).toString() : null,
     }
   }
-  /** Opens the note in reading view and the viewer on its one picture. */
-  const openViewer = async (path = ${JSON.stringify(NOTE)}) => {
+  /** Opens the note and the viewer on its first picture. */
+  const openViewer = async (path = ${JSON.stringify(NOTE)}, mode = 'preview') => {
     closeMenus()
     await closeViewer()
     const file = app.vault.getAbstractFileByPath(path)
     const leaf = app.workspace.getLeaf(false)
-    await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'preview' }, active: true })
+    await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
     app.workspace.revealLeaf(leaf)
     // The pictures load lazily: one off screen never would, so it is scrolled to first. Looked
-    // for in reading view only: the tab keeps its editor too, hidden, with a gallery of its own.
+    // for in the active mode only: the tab may keep the other gallery hidden.
+    const root = mode === "preview" ? ".markdown-preview-view" : ".cm-content"
     const img = await until(() =>
-      leaf.view.containerEl.querySelector('.markdown-preview-view .abele-gallery img.abele-gallery__image'))
+      leaf.view.containerEl.querySelector(root + " .abele-gallery img.abele-gallery__image"))
     if (!img) return { error: 'no gallery picture' }
     img.scrollIntoView({ block: 'center' })
     if (!(await until(() => img.complete && img.naturalWidth > 0))) return { error: 'the gallery picture did not load' }
@@ -85,7 +86,7 @@ const PRELUDE = `
     const viewer = await until(() => document.querySelector('.abele-gallery-viewer img.abele-gallery-viewer__image'))
     if (!viewer) return { error: 'the viewer did not open' }
     await until(() => viewer.complete && viewer.naturalWidth > 0, 5000)
-    return { viewer }
+    return { viewer, leaf }
   }
 `
 
@@ -206,20 +207,7 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
 }
 
 async function expectRemoteCopy() {
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
-    response.end(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="73" height="41"><rect width="73" height="41" fill="#287e75"/></svg>'
-    )
-  })
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(0, '127.0.0.1', resolve)
-    })
-    const address = server.address()
-    if (!address || typeof address === 'string') throw new Error('Missing fixture address')
-    const url = `http://127.0.0.1:${address.port}/sample.svg`
+  await withRemotePicture(async (url) => {
     // evalLong starts a renderer job and yields between polls, so this server can answer it.
     const raw = await evalLong(
       `(async () => {
@@ -275,9 +263,83 @@ async function expectRemoteCopy() {
       error?: string
     }
     expect(result, result.error).toEqual({ width: 73, height: 41, png: true })
+  })
+}
+
+async function withRemotePicture(run: (url: string) => Promise<void>) {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+    response.end(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="73" height="41"><rect width="73" height="41" fill="#287e75"/></svg>'
+    )
+  })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing fixture address')
+    await run(`http://127.0.0.1:${address.port}/sample.svg`)
   } finally {
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()))
   }
+}
+
+async function expectRemoteCover(layout: 'desktop' | 'phone') {
+  const screenshots = shotDir('gallery-remote-cover')
+  await withRemotePicture(async (url) => {
+    const raw = await evalLong(
+      `(async () => {
+      ${PRELUDE}
+      const url = ${JSON.stringify(url)}
+      const path = ${JSON.stringify(DIR + '/sample-remote-cover.md')}
+      const note = await app.vault.create(path, "# Sample\\n\\n::abele-gallery::\\n![](" + url + "#image)")
+      const capture = async (state) => {
+        await wait(300)
+        const shot = await require("@electron/remote").getCurrentWebContents().capturePage()
+        if (shot.isEmpty()) throw Error("Empty gallery screenshot")
+        require("fs").writeFileSync(${JSON.stringify(screenshots + '/' + layout + '-')} + state + ".png", shot.toPNG())
+      }
+      try {
+        const opened = await openViewer(path, 'source')
+        if (opened.error) throw Error(opened.error)
+        const more = await until(() => document.querySelector(".abele-gallery-viewer__toolbar [aria-label^=More]"))
+        if (!more) throw Error("No More button for remote picture")
+        const rect = more.getBoundingClientRect()
+        more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: rect.x, clientY: rect.y }))
+        const cover = await until(() => Array.from(document.querySelectorAll(".menu-item"))
+          .find(item => item.textContent.trim() === "Set as cover"))
+        if (!cover) throw Error("No Set as cover item")
+        await capture("menu")
+        cover.click()
+        const stored = await until(() => app.metadataCache.getFileCache(note)?.frontmatter?.cover)
+        await closeViewer()
+        const root = opened.leaf.view.containerEl
+        const thumb = await until(() => root.querySelector(".metadata-property[data-property-key=cover] .abele-property-files img"))
+        if (!thumb) throw Error("No cover property thumbnail")
+        thumb.scrollIntoView({ block: "nearest" })
+        const thumbnail = await until(() => thumb.getAttribute("src") === url && thumb.complete && thumb.naturalWidth > 0)
+        const edit = await until(() => root.querySelector(".cm-content .abele-gallery [aria-label^=Edit]"))
+        if (!edit) throw Error("No gallery edit action")
+        edit.scrollIntoView({ block: "center" })
+        edit.click()
+        const button = await until(() => root.querySelector(".abele-gallery__edit-list [aria-label*=cover]:not([disabled])"))
+        if (!button) throw Error("No enabled cover action in edit list")
+        await capture("edit")
+        return { stored, thumbnail: !!thumbnail }
+      } finally {
+        closeMenus()
+        await closeViewer()
+        for (const leaf of app.workspace.getLeavesOfType("markdown"))
+          if (leaf.view.file?.path === path) leaf.detach()
+        await app.vault.delete(note, true)
+      }
+    })()`,
+      90_000
+    )
+    expect(JSON.parse(raw)).toEqual({ stored: url, thumbnail: true })
+  })
 }
 
 describe.skipIf(!available)('menus in the picture viewer', () => {
@@ -338,6 +400,8 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
 
   it('copies a remote picture without CORS', expectRemoteCopy, 90_000)
 
+  it('sets and displays a remote cover', () => expectRemoteCover('desktop'), 120_000)
+
   it('clips a long picture title before the close button', async () => {
     const size = windowSize()
     try {
@@ -369,6 +433,8 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     })
 
     it('copies a remote picture without CORS', expectRemoteCopy, 90_000)
+
+    it('sets and displays a remote cover', () => expectRemoteCover('phone'), 120_000)
 
     it('clips a long picture title before the close button', () => expectTitleFits('phone'))
   })
