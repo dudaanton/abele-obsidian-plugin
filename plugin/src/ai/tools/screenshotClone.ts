@@ -167,6 +167,30 @@ export async function captureScreenshotClone(
         for (const [node, layout] of layoutStyles) {
           for (const [name, value] of layout) node.style.setProperty(name, value)
         }
+        for (const [source, target] of clones) {
+          if (source.tagName !== 'P' || !ellipses.has(target)) continue
+          const parent = source.parentElement
+          const next = source.nextElementSibling
+          const nextClone = next && clones.get(next as HTMLElement)
+          if (!parent || !next || !nextClone) continue
+          if (!['block', 'flow-root'].includes(win.getComputedStyle(parent).display)) continue
+          const nextStyle = win.getComputedStyle(next)
+          if (
+            !['block', 'flow-root', 'flex', 'grid'].includes(nextStyle.display) ||
+            !['static', 'relative'].includes(nextStyle.position) ||
+            nextStyle.float !== 'none'
+          )
+            continue
+          const gap = next.getBoundingClientRect().top - source.getBoundingClientRect().bottom
+          if (gap <= 0) continue
+          // Carry the rendered gap across the clamp-to-block change in a single margin.
+          for (const [node, margin, value] of [
+            [target, 'margin-bottom', '0px'],
+            [nextClone, 'margin-top', `${gap}px`],
+          ] as const) {
+            node.style.setProperty(margin, value, 'important')
+          }
+        }
         for (const source of scrollers) {
           const blockFlow = ['block', 'flow-root'].includes(win.getComputedStyle(source).display)
           let shiftedBlock = false
