@@ -620,6 +620,33 @@ describe('automatic compaction inside a tool loop', () => {
     })
   })
 
+  it('uses the 90 percent fallback after the agent ignores a proactive notice', async () => {
+    usage = 780
+    extraToolStep = true
+    vi.mocked(session.getTools).mockReturnValue([...session.getTools(), createCompactContextTool()])
+    const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+    vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (...args) {
+      if (requests.length === 1) usage = 920
+      yield* stream.apply(this, args)
+    })
+    await session.sendMessage('Inspect the sample')
+    expect(requests).toHaveLength(3)
+    expect(requests[1].at(-1)).toMatchObject({
+      role: 'system',
+      compactionNotice: expect.any(Number),
+    })
+    expect(helpers).toHaveLength(1)
+    expect(requests[2][0]).toMatchObject({
+      role: 'system',
+      content: expect.stringContaining(ChatSummarizer.COMPACT_MARKER),
+    })
+    expect(
+      requests[2].some(
+        (message) => message.role === 'system' && message.compactionNotice !== undefined
+      )
+    ).toBe(false)
+  })
+
   it.each(['reported usage', 'new tool results', 'missing usage'] as const)(
     'compacts before the next request when %s crosses the threshold, preserving the completed batch',
     async (source) => {

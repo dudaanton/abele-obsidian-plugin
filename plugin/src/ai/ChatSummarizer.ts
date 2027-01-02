@@ -457,6 +457,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     options: { systemPrompt?: string; signal?: AbortSignal } = {},
     messages = this.host.messagesForModel()
   ): Promise<{ tokens: number; window: number | undefined; estimated: boolean }> {
+    const model = this.host.activeModel()
     // A correction may be projected after the unread tail. Only a real model reply
     // defines which user input and tool results have already reached the model.
     const lastAssistant = messages.findLastIndex(
@@ -469,6 +470,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     // A retained reply's usage describes the old context, not the summary plus its tail.
     const usage =
       assistant?.role === 'assistant' &&
+      assistant.model === model?.id &&
       (marker < 0 || assistant.chatMessageId !== messages[marker].chatMessageId)
         ? assistant.usage.totalTokens
         : 0
@@ -479,7 +481,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           estimateTokens(options.systemPrompt ?? '') +
           estimateTokens(JSON.stringify(this.host.toolDefs()))
     options.signal?.throwIfAborted()
-    return { tokens, window: this.host.activeModel()?.contextWindow, estimated: usage <= 0 }
+    return { tokens, window: model?.contextWindow || undefined, estimated: usage <= 0 }
   }
 
   async noticeBaseline(

@@ -599,6 +599,16 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
     )
   })
 
+  it('estimates usage after switching models and still measures without a known window', async () => {
+    const { host } = buildHost({
+      activeModel: () => ({ ...MODEL, id: 'sample-replacement', contextWindow: 0 }),
+      messagesForModel: () => [modelAssistant(200_000)],
+    })
+    const measurement = await new ChatSummarizer(host).measureContext({ systemPrompt: 'Sample' })
+    expect(measurement).toMatchObject({ window: undefined, estimated: true })
+    expect(measurement.tokens).toBeLessThan(100)
+  })
+
   it('counts prompt and tool definitions when usage is missing', async () => {
     nextResponse = 'summary'
     const { host, applied } = buildHost()
@@ -818,7 +828,7 @@ describe('location results in helper-model requests', () => {
           timestamp: 3,
           isError: false,
         },
-        modelAssistant(950),
+        { ...modelAssistant(950), model: 'sample-primary' },
       ]
       const before = structuredClone(messages)
       const helper: ModelConfig = {
