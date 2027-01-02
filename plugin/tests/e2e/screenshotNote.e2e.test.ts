@@ -68,11 +68,12 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
       )
     )
     expect(result.error).toBeUndefined()
-    for (const [phase, shot] of Object.entries<{ legacyError?: string }>({
+    for (const [phase, shot] of Object.entries<{ legacyError?: string; layout?: unknown }>({
       top: result.top,
       scrolled: result.scrolled,
     })) {
       if (shot.legacyError) console.info('Original clone failed at ' + phase, shot.legacyError)
+      if (shot.layout) console.info('Screenshot layout ' + phase, JSON.stringify(shot.layout))
     }
     if (popout) expect(result.top.overlayColor).toBeGreaterThan(30)
     expect(result.top.color).toBeGreaterThan(30)
@@ -195,6 +196,75 @@ function browserScript() {
         textOverflow: 'ellipsis',
       })
       metadata.after(description)
+      function inspectClone(clone: HTMLElement, clones: Map<Element, Element>) {
+        const mount = doc.createElement('div')
+        mount.style.cssText =
+          'position:fixed;left:-20000px;top:0;visibility:hidden;contain:layout;pointer-events:none'
+        const shadow = mount.attachShadow({ mode: 'closed' })
+        shadow.append(clone)
+        doc.body.append(mount)
+        try {
+          function measure(element: Element | undefined | null, base: Element) {
+            if (!element) return null
+            const css = win.getComputedStyle(element)
+            const rect = element.getBoundingClientRect()
+            const origin = base.getBoundingClientRect()
+            return {
+              tag: element.tagName,
+              class: element.getAttribute('class'),
+              display: css.display,
+              margin: [css.marginTop, css.marginRight, css.marginBottom, css.marginLeft],
+              height: css.height,
+              position: css.position,
+              zIndex: css.zIndex,
+              opacity: css.opacity,
+              overflow: [css.overflowX, css.overflowY],
+              scroll: [element.scrollLeft, element.scrollTop],
+              rect: {
+                left: rect.left - origin.left,
+                top: rect.top - origin.top,
+                bottom: rect.bottom - origin.top,
+                width: rect.width,
+              },
+            }
+          }
+          const pair = (element: Element | null) => ({
+            source: measure(element, root),
+            clone: measure(element ? clones.get(element) : null, clone),
+          })
+          return {
+            paragraph: pair(description),
+            parent: pair(description.parentElement),
+            next: pair(description.nextElementSibling),
+            nextBlock: pair(description.nextElementSibling?.firstElementChild ?? null),
+            header: Array.from(root.querySelectorAll('.view-header, svg'))
+              .filter((element) => {
+                if (element.closest('.view-header')) return true
+                const box = element.getBoundingClientRect()
+                const bounds = root.getBoundingClientRect()
+                return (
+                  box.width >= 12 &&
+                  box.height >= 12 &&
+                  box.top >= bounds.top &&
+                  box.bottom < bounds.top + 110 &&
+                  (box.right < bounds.left + 70 || box.left > bounds.right - 100)
+                )
+              })
+              .map((element) => {
+                const chain = []
+                for (let node: Element | null = element; node; node = node.parentElement) {
+                  chain.push(pair(node))
+                  if (node === root) break
+                }
+                return chain
+              }),
+          }
+        } finally {
+          clone.remove()
+          mount.remove()
+        }
+      }
+
       fs.mkdirSync(options.shots, { recursive: true })
 
       if (options.popout) {
@@ -253,7 +323,31 @@ function browserScript() {
             legacyError = String(error)
           }
         }
-        const result = await tool.execute(name, { path: file.path }, undefined, { app, scope })
+        const renderer = api.slideImageRenderer
+        const toPng = renderer.toPng
+        let layout: ReturnType<typeof inspectClone> | undefined
+        if (options.fallback) {
+          const clones = new Map<Element, Element>()
+          renderer.toPng = (element: HTMLElement, settings: any) =>
+            toPng.call(renderer, element, {
+              ...settings,
+              adjustClonedNode(source: Element, clone: Element, after: boolean) {
+                settings.adjustClonedNode?.(source, clone, after)
+                if (after) clones.set(source, clone)
+              },
+              async onclone(clone: HTMLElement) {
+                await settings.onclone?.(clone)
+                layout = inspectClone(clone, clones)
+              },
+            })
+        }
+        const result = await (async () => {
+          try {
+            return await tool.execute(name, { path: file.path }, undefined, { app, scope })
+          } finally {
+            if (options.fallback) renderer.toPng = toPng
+          }
+        })()
         if (options.late || options.deferred) rect = lateRect
         const saved = result.content[0].text
           .replace(/^Screenshot saved: /, '')
@@ -421,6 +515,7 @@ function browserScript() {
         }
         return {
           legacyError,
+          layout,
           galleryOffset,
           visibleTextLines,
           missingTextLines,
