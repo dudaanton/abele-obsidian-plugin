@@ -20,7 +20,14 @@ import { COMPACT_MARKER } from './log/chatRecords'
  * exactly how much of a chat these background tasks may reach into, and it lets the tests drive
  * them from a small fake instead of standing up a whole session and its agent loop.
  */
+export type CompactionOutcome =
+  | { status: 'success' }
+  | { status: 'insufficient-history' }
+  | { status: 'failure' }
+  | { status: 'cancelled' }
+
 export interface SummarizerHost {
+  readonly generation?: number
   summaryMessages?(): ChatMessage[]
   messages: Ref<ChatMessage[]>
   chatTitle: Ref<string>
@@ -247,33 +254,52 @@ export class ChatSummarizer {
   async compact(): Promise<void> {
     const messages = this.host.messagesForModel()
     const retainFrom = this.retainFrom(messages)
-    return this.compactHistory(messages, messages.slice(retainFrom), false)
+    await this.compactHistory(messages, messages.slice(retainFrom), false)
+  }
+
+  async compactRequested(keep: string, signal?: AbortSignal): Promise<CompactionOutcome> {
+    const messages = this.host.messagesForModel()
+    const newest = messages.findLastIndex(
+      (message) => message.role === 'assistant' && !isReplyCorrection(message)
+    )
+    const owner = this.latestOwner(messages.slice(0, newest))
+    const retained = messages.filter((_, index) => index === owner || index >= newest)
+    const older = messages
+      .slice(0, newest)
+      .some(
+        (message, index) =>
+          index !== owner && message.role === 'assistant' && !isReplyCorrection(message)
+      )
+    if (!older || this.host.pendingToolCalls.value.length) return { status: 'insufficient-history' }
+    return this.compactHistory(messages, retained, true, signal, keep)
   }
 
   private async compactHistory(
     messages: Message[],
     retained: Message[],
     atIterationBoundary: boolean,
-    turnSignal?: AbortSignal
-  ): Promise<void> {
-    if (!this.host.hasInternalMessages()) return
+    turnSignal?: AbortSignal,
+    keep?: string
+  ): Promise<CompactionOutcome> {
+    if (!this.host.hasInternalMessages()) return { status: 'insufficient-history' }
     if ((this.host.isStreaming.value && !atIterationBoundary) || this.host.isCompacting.value) {
-      return
+      return { status: 'cancelled' }
     }
 
+    const generation = this.host.generation
     this.host.isCompacting.value = true
     this.failedCompaction = false
-    this.host.error.value = null
+    if (!keep) this.host.error.value = null
 
     try {
       const config = AbeleConfig.getInstance().ai
       const model = this.host.activeModel()
-      if (!model) return
+      if (!model) return { status: 'failure' }
       const context = await this.host.compactionContext()
       const client = new OpenAIClient()
 
       const msgsText = this.renderForSummary(messages)
-      if (!msgsText) return
+      if (!msgsText) return { status: 'insufficient-history' }
 
       const compactPrompt = (
         config.prompts?.compactPrompt || DEFAULT_AI_SETTINGS.prompts.compactPrompt
@@ -283,7 +309,7 @@ export class ChatSummarizer {
         ...messages,
         {
           role: 'user',
-          content: `${compactPrompt}
+          content: `${compactPrompt}${keep ? `\n\nAdditional details to preserve in the continuation summary: ${keep}` : ''}
 
 Do not call tools. Reply with ONLY the continuation summary. This is a record of earlier conversation, not a request to resume an older task. The last ${retained.length} messages will also remain unchanged after the summary.`,
           timestamp: Date.now(),
@@ -299,6 +325,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       const signal = turnSignal ? AbortSignal.any([background, turnSignal]) : background
       for (let attempt = 0; ; attempt++) {
         summary = ''
+        let complete = false
         try {
           for await (const event of client.stream(
             model,
@@ -321,7 +348,9 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
             )
               throw new Error('Compaction must not call tools')
             if (event.type === 'text_delta') summary += event.delta
+            if (event.type === 'done') complete = event.message.stopReason === 'stop'
           }
+          if (keep && !complete && !signal.aborted) throw new Error('Incomplete compaction summary')
           break
         } catch (error) {
           const failure = error instanceof Error ? error.message : String(error)
@@ -329,22 +358,25 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
             throw error
         }
       }
-      if (signal.aborted) return
+      if (signal.aborted || generation !== this.host.generation) return { status: 'cancelled' }
 
       summary = summary.trim()
-      if (!summary) return
+      if (!summary) return { status: 'failure' }
 
       this.host.applyCompactSummary(summary, retained)
       await this.host.save()
       console.debug('[Abele compact] complete', { retained: retained.length })
+      return { status: 'success' }
     } catch (err: unknown) {
-      if (turnSignal?.aborted) return
+      if (turnSignal?.aborted || generation !== this.host.generation) return { status: 'cancelled' }
       console.error('[Abele] compact error:', err)
       const msg = err instanceof Error ? err.message : String(err)
+      if (keep) return { status: 'failure' }
       this.failedCompaction = true
       if (this.host.errorPresentation)
         this.host.errorPresentation.value = uiMessage('screens.chatError.compact', { error: msg })
       this.host.error.value = `Compact failed: ${msg}`
+      return { status: 'failure' }
     } finally {
       this.host.isCompacting.value = false
     }
@@ -361,28 +393,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       const model = this.host.activeModel()
       if (!model?.contextWindow) return
       const messages = this.host.messagesForModel()
-      // A correction may be projected after the unread tail. Only a real model reply
-      // defines which user input and tool results have already reached the model.
-      const lastAssistant = messages.findLastIndex(
-        (m) => m.role === 'assistant' && !isReplyCorrection(m)
-      )
-      const assistant = messages[lastAssistant]
-      const marker = messages.findLastIndex(
-        (m) => m.role === 'system' && m.content.startsWith(ChatSummarizer.COMPACT_MARKER)
-      )
-      // A retained reply's usage describes the old context, not the summary plus its tail.
-      const usage =
-        assistant?.role === 'assistant' &&
-        (marker < 0 || assistant.chatMessageId !== messages[marker].chatMessageId)
-          ? assistant.usage.totalTokens
-          : 0
-      const tokens =
-        usage > 0
-          ? usage + (await this.contextTokens(messages.slice(lastAssistant + 1), options.signal))
-          : (await this.contextTokens(messages, options.signal)) +
-            estimateTokens(options.systemPrompt ?? '') +
-            estimateTokens(JSON.stringify(this.host.toolDefs()))
-      options.signal?.throwIfAborted()
+      const { tokens } = await this.measureContext(options)
       if (tokens < model.contextWindow * ChatSummarizer.AUTO_COMPACT_THRESHOLD) return
 
       const retainFrom = this.retainFrom(messages)
@@ -402,8 +413,36 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     }
   }
 
-  /** Keep the latest owner turn and at least two messages; never split a tool exchange. */
-  private retainFrom(messages: Message[]): number {
+  async measureContext(
+    options: { systemPrompt?: string; signal?: AbortSignal } = {}
+  ): Promise<{ tokens: number; window: number | undefined; estimated: boolean }> {
+    const messages = this.host.messagesForModel()
+    // A correction may be projected after the unread tail. Only a real model reply
+    // defines which user input and tool results have already reached the model.
+    const lastAssistant = messages.findLastIndex(
+      (m) => m.role === 'assistant' && !isReplyCorrection(m)
+    )
+    const assistant = messages[lastAssistant]
+    const marker = messages.findLastIndex(
+      (m) => m.role === 'system' && m.content.startsWith(ChatSummarizer.COMPACT_MARKER)
+    )
+    // A retained reply's usage describes the old context, not the summary plus its tail.
+    const usage =
+      assistant?.role === 'assistant' &&
+      (marker < 0 || assistant.chatMessageId !== messages[marker].chatMessageId)
+        ? assistant.usage.totalTokens
+        : 0
+    const tokens =
+      usage > 0
+        ? usage + (await this.contextTokens(messages.slice(lastAssistant + 1), options.signal))
+        : (await this.contextTokens(messages, options.signal)) +
+          estimateTokens(options.systemPrompt ?? '') +
+          estimateTokens(JSON.stringify(this.host.toolDefs()))
+    options.signal?.throwIfAborted()
+    return { tokens, window: this.host.activeModel()?.contextWindow, estimated: usage <= 0 }
+  }
+
+  private latestOwner(messages: Message[]): number {
     // Tool-generated images are user-role messages too, but must not supersede the owner.
     const injections = messages.flatMap((message) =>
       message.role === 'toolResult' ? (message.injectMessages ?? []) : []
@@ -413,7 +452,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
         .filter((message) => message.role === 'tool-call')
         .map((message) => message.id)
     )
-    const owner = messages.findLastIndex(
+    return messages.findLastIndex(
       (message) =>
         message.role === 'user' &&
         !toolMessageIds.has(message.chatMessageId ?? '') &&
@@ -425,6 +464,11 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
               JSON.stringify(injected.content) === JSON.stringify(message.content))
         )
     )
+  }
+
+  /** Keep the latest owner turn and at least two messages; never split a tool exchange. */
+  private retainFrom(messages: Message[]): number {
+    const owner = this.latestOwner(messages)
     let from = Math.min(owner < 0 ? messages.length : owner, Math.max(0, messages.length - 2))
     const lastAssistant = messages.findLastIndex(
       (message) => message.role === 'assistant' && !isReplyCorrection(message)

@@ -41,6 +41,7 @@ vi.mock('@/ai/client/OpenAIClient', () => {
         yield { type: 'tool_call_start' as const, toolCallId: 'sample-call', toolName: 'read' }
       yield { type: 'text_delta' as const, delta: nextResponse }
       if (nextStreamError) yield { type: 'error' as const, error: nextStreamError }
+      yield { type: 'done' as const, message: modelAssistant(0) }
     }
   }
   return { OpenAIClient }
@@ -111,7 +112,7 @@ function assistantMessage(total: number): ChatMessage {
   }
 }
 
-function modelAssistant(total: number): Message {
+function modelAssistant(total: number): Extract<Message, { role: 'assistant' }> {
   return {
     role: 'assistant',
     content: [{ type: 'text', text: 'answer' }],
@@ -549,6 +550,25 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
     })
     await new ChatSummarizer(host).autoCompactIfNeeded()
     expect(applied).toEqual([])
+  })
+
+  it('compacts older replies within one owner turn and keeps the instruction', async () => {
+    const owner: Message = { role: 'user', content: 'Inspect the sample', timestamp: 1 }
+    const newest = modelAssistant(0)
+    const applyCompactSummary = vi.fn()
+    const { host } = buildHost({
+      messagesForModel: () => [owner, modelAssistant(0), newest],
+      applyCompactSummary,
+    })
+    nextResponse = 'Sample inspected'
+
+    expect(await new ChatSummarizer(host).compactRequested('Keep the finding')).toEqual({
+      status: 'success',
+    })
+    expect(applyCompactSummary).toHaveBeenCalledWith('Sample inspected', [owner, newest])
+    expect(calls[0].messages.at(-1)?.content).toContain(
+      'Additional details to preserve in the continuation summary: Keep the finding'
+    )
   })
 
   it('counts prompt and tool definitions when usage is missing', async () => {
