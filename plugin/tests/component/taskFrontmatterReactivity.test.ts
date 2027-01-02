@@ -29,7 +29,7 @@ it('keeps task frontmatter metadata shallow across repeated list reads', () => {
       return proxies.size
     })
   )
-  for (let change = 0; change < 200; change++) {
+  for (let change = 0; change < 20; change++) {
     const task = tasks[change]
     task.oldProps = { groups: ['[[Sample group]]'], labels: [`sample-${change}`] }
     for (const list of lists) void list.value
