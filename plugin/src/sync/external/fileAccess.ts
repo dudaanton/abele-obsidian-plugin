@@ -2,7 +2,6 @@ import type { App } from 'obsidian'
 import { tokenOffloadsOf } from '../tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '../pathCoordinator'
 import { durableHostOf } from '../hostSyncStorage'
-import { readOpeningHistory } from './openingHistory'
 
 export function recordExternalOpening(app: App, path: string): void {
   try {
@@ -12,10 +11,7 @@ export function recordExternalOpening(app: App, path: string): void {
       return
     }
     const manager = tokenOffloadsOf(app.vault, pathCoordinatorOf(app.vault))
-    storage.saveLocalStorage('abele-external-last-opened-v1', {
-      ...readOpeningHistory(storage),
-      [manager.originalPath(path)]: Date.now(),
-    })
+    storage.recordOpening(manager.originalPath(path), Date.now())
   } catch (error) {
     // Opening history is bookkeeping; storage failures must never prevent file access.
     console.debug('External opening history record skipped', error)

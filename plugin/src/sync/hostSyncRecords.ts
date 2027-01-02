@@ -16,6 +16,11 @@ export interface HostChange {
   after: unknown
 }
 const HEADER = '!header'
+export const OPENING_HISTORY = 'abele-external-last-opened-v1'
+export const OPENING_PREFIX = 'opening:'
+export const isOpeningHistory = (value: unknown): value is Record<string, number> =>
+  object(value) &&
+  Object.values(value).every((time) => typeof time === 'number' && Number.isFinite(time))
 export const hostJournalId = (entry: {
   owner?: string
   temp?: string
@@ -54,7 +59,11 @@ const object = (value: unknown): value is Record<string, unknown> =>
 
 export function splitHostValue(key: string, value: unknown): Map<string, unknown> {
   const rows = new Map<string, unknown>()
-  if (
+  if (key === OPENING_HISTORY && (value == null || isOpeningHistory(value))) {
+    rows.set(HEADER, { kind: 'opening-history' })
+    if (value)
+      for (const [path, time] of Object.entries(value)) rows.set(OPENING_PREFIX + path, time)
+  } else if (
     Array.isArray(value) &&
     (key === 'abele-sync-writes' || key === 'abele-sync-recovered-writes')
   ) {
@@ -87,6 +96,13 @@ export function splitHostValue(key: string, value: unknown): Map<string, unknown
 export function joinHostValue(rows: readonly HostRecord[]): unknown {
   const header = rows.find((row) => row.id === HEADER)?.value
   if (!object(header)) throw new Error('Sync host record header is missing')
+  if (header.kind === 'opening-history') {
+    return Object.fromEntries(
+      rows
+        .filter((row) => row.id.startsWith(OPENING_PREFIX))
+        .map((row) => [row.id.slice(OPENING_PREFIX.length), row.value])
+    )
+  }
   const entries = rows.filter((row) => row.id !== HEADER).sort((a, b) => a.order - b.order)
   if (header.kind === 'array' || entries.some((row) => row.id.startsWith('entry:')))
     return entries.map((row) => row.value)

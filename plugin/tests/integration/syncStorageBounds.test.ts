@@ -100,7 +100,13 @@ it('moves long-lived section recovery and opening history out of local storage w
     expect(app.loadLocalStorage(openedKey)).toBeNull()
     expect(host.loadLocalStorage(sectionsKey)).toEqual(sections)
     expect(host.loadLocalStorage(openedKey)).toEqual(history)
+    const openingReads = vi.spyOn(host, 'loadLocalStorage')
+    const openingSaves = vi.spyOn(host, 'saveLocalStorage')
     recordExternalOpening(app as unknown as App, 'Media/recent.png')
+    expect(openingReads).not.toHaveBeenCalledWith(openedKey)
+    expect(openingSaves).not.toHaveBeenCalledWith(openedKey, expect.anything())
+    openingReads.mockRestore()
+    openingSaves.mockRestore()
     const next = new SectionSettings({
       read: () => host.loadLocalStorage(sectionsKey),
       write: (value) => host.saveLocalStorage(sectionsKey, value),

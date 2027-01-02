@@ -1,5 +1,11 @@
 import type { ReopeningDatabase } from '@/node/reopeningDatabase'
-import { mergeHostChange, type HostChange, type HostRecord } from './hostSyncRecords'
+import {
+  mergeHostChange,
+  OPENING_HISTORY,
+  OPENING_PREFIX,
+  type HostChange,
+  type HostRecord,
+} from './hostSyncRecords'
 import { RECORDS, recordKey, STORE } from './hostSyncSchema'
 import { completion, wait } from './idbRequests'
 
@@ -75,9 +81,13 @@ export async function readSnapshotRetries(
             !row ||
             typeof row !== 'object' ||
             typeof row.key !== 'string' ||
-            row.id !== '!header' ||
-            !row.after ||
-            typeof row.after !== 'object'
+            (!(row.id === '!header' && row.after && typeof row.after === 'object') &&
+              !(
+                row.key === OPENING_HISTORY &&
+                typeof row.id === 'string' &&
+                row.id.startsWith(OPENING_PREFIX) &&
+                (row.after === undefined || Number.isFinite(row.after))
+              ))
         ) ||
         snapshotChanges(value).length !== value.length
       ) {
@@ -114,7 +124,15 @@ export async function replaySnapshotRetry(
         const row = await wait<HostRecord>(records.get(recordKey(namespace, change.key, change.id)))
         current.push(row)
         try {
-          merged.push({ ...row, value: mergeHostChange(change, row?.value) })
+          merged.push({
+            namespace,
+            key: change.key,
+            id: change.id,
+            keyId: recordKey(namespace, change.key, change.id),
+            order: 0,
+            ...row,
+            value: mergeHostChange(change, row?.value),
+          })
         } catch {
           obsolete = true
         }
@@ -129,7 +147,10 @@ export async function replaySnapshotRetry(
         )
         console.debug('Settings snapshot retry retained as obsolete evidence')
       } else {
-        for (const row of merged) await wait(records.put(row))
+        for (const row of merged) {
+          if (row.value === undefined) await wait(records.delete(row.keyId))
+          else await wait(records.put(row))
+        }
       }
       await wait(receipts.delete([namespace, key]))
     }
