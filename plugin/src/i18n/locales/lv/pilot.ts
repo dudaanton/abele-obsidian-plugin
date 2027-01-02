@@ -1,5 +1,8 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const lv = {
+  'settings.ai.AgentEditorModal.compactionThreshold': 'Konteksta saspiešanas slieksnis (tokeni)',
+  'settings.ai.AgentEditorModal.compactionThresholdHint':
+    'Atstāj tukšu, lai izmantotu 300 000 tokenu. Slieksnis nepārsniedz 75 % no modeļa konteksta loga. Ievadi 0, lai izslēgtu proaktīvo saspiešanu.',
   'settings.keyAddress.waitTitle': 'Atslēga gaida atļauju',
   'settings.keyAddress.allow': 'Atļaut šo adresi',
   'settings.keyAddress.allowAndContinue': 'Atļaut un turpināt',

@@ -3,6 +3,7 @@ import { toRaw } from 'vue'
 import { AbeleConfig, normalizeHeaderButton, normalizeLink } from '@/services/AbeleConfig'
 import { normalizeRule } from '@/automations/types'
 import { createAgent } from '../agents/types'
+import { validCompactionThreshold } from '../agents/compactionThreshold'
 import { patternError } from '../interceptor/pattern'
 import { Journal, type JournalDTO } from '@/entities/Journal'
 import {
@@ -164,6 +165,12 @@ export interface ItemResult {
 
 const refused = (text: string): ItemResult => ({ text, changed: false })
 
+export function refuseCompactionThreshold(value: unknown): string | null {
+  return validCompactionThreshold(value)
+    ? null
+    : 'Use a nonnegative safe integer for compactAtTokens, or clear it for the default.'
+}
+
 export function updateItem(path: string, found: Resolved, patch: unknown): ItemResult {
   if (!isRecord(found.value)) {
     return refused(
@@ -174,6 +181,11 @@ export function updateItem(path: string, found: Resolved, patch: unknown): ItemR
     return refused('`update` takes a JSON object of the fields to change, such as {"name":"New"}.')
   }
 
+  if (isAgent(found.value) && 'compactAtTokens' in patch) {
+    const bad = refuseCompactionThreshold(patch.compactAtTokens)
+    if (bad) return refused(bad)
+    if (patch.compactAtTokens === '') patch.compactAtTokens = null
+  }
   const problem = checkPatch(found.value, patch, path)
   if (problem) return refused(problem)
   if (isAgent(found.value)) {
@@ -206,6 +218,11 @@ export function addItem(
 
   let item: unknown = raw
   if (isRecord(raw)) {
+    if (path === 'ai.agents') {
+      const bad = refuseCompactionThreshold(raw.compactAtTokens)
+      if (bad) return refused(bad)
+      if (raw.compactAtTokens == null || raw.compactAtTokens === '') delete raw.compactAtTokens
+    }
     for (const key of Object.keys(raw)) {
       if (SECRET_KEYS.test(key) && raw[key] === HIDDEN_VALUE) delete raw[key]
     }

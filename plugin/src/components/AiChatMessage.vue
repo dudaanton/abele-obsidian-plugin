@@ -303,9 +303,14 @@
         />
         <!-- The plan an agent keeps, where it first wrote it, as it stands now. -->
         <SessionPlan v-else-if="message.sessionPlan" :entries="message.sessionPlan" />
-        <template v-else-if="message.content.length > 100">
+        <template v-else-if="message.compactionCounts || message.content.length > 100">
           <span class="abele-chat-msg__compact-label">{{
-            t('streamB.conversationCompacted.d6d381')
+            message.compactionCounts
+              ? t('chat.compactedCounts', {
+                  before: tokens(message.compactionCounts.before),
+                  after: tokens(message.compactionCounts.after),
+                })
+              : t('streamB.conversationCompacted.d6d381')
           }}</span>
           <div v-if="expanded" class="abele-chat-msg__compact-summary">
             <Markdown
@@ -549,6 +554,7 @@ import ChatLetterRun from './chatTree/ChatLetterRun.vue'
 import { openLetterChat } from '@/ai/chatMessaging'
 import type { LetterChat } from '@/chats/chatLetters'
 import SessionMarkLine from './nodeSession/SessionMarkLine.vue'
+import { tokens } from './nodeSession/types'
 import { hiddenTranscriptDivider } from './nodeSession/types'
 import SessionPlan from './nodeSession/SessionPlan.vue'
 import GalleryViewer from './GalleryViewer.vue'

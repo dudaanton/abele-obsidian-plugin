@@ -58,6 +58,8 @@ export interface AgentDefinition {
   modelId: string
   fallbackProviderId?: string
   fallbackModelId?: string
+  /** Zero disables proactive context compaction. Omit to use the default. */
+  compactAtTokens?: number
   /**
    * For the plugin's own background work on this agent's chats — naming them, compacting them.
    * Empty means the plugin-wide Background Model setting decides, and if that is unset too, the

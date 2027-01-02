@@ -20,6 +20,7 @@ import {
   isAgent,
   moveItem,
   refuseInterceptor,
+  refuseCompactionThreshold,
   refuseInterceptorList,
   refusePattern,
   removeItem,
@@ -263,10 +264,11 @@ async function write(
     return 'Change `sync` one field at a time: `sync.serverUrl`, `sync.paused`, `sync.selective.images`, and so on.'
   }
 
-  const found = resolve(path) ?? newInterceptorList(path)
+  const found = resolve(path) ?? optionalAgentField(path)
   // A path that resolves to nothing is a typo, and a typo that wrote would leave a key the
   // plugin never reads sitting in the settings for good.
-  const listToStart = found?.key === 'interceptors' && isAgent(found.parent)
+  const listToStart =
+    (found?.key === 'interceptors' || found?.key === 'compactAtTokens') && isAgent(found.parent)
   if (!found || (found.value === undefined && !listToStart)) {
     return `"${path}" is not a setting that exists. Read it first; this tool changes settings rather than inventing them.`
   }
@@ -342,15 +344,15 @@ const waitKey = ({ destination }: WaitingService): string =>
  * An agent saved before lists has no `interceptors` yet, so the path finds nothing; writing one is
  * how it gets a list, which is a setting that exists rather than a typo.
  */
-function newInterceptorList(path: string): ReturnType<typeof resolve> {
-  const suffix = '.interceptors'
-  if (!path.endsWith(suffix)) return null
-  const parentPath = path.slice(0, -suffix.length)
+function optionalAgentField(path: string): ReturnType<typeof resolve> {
+  const key = path.split('.').at(-1)
+  if (key !== 'interceptors' && key !== 'compactAtTokens') return null
+  const parentPath = path.slice(0, -key.length - 1)
   const agent = resolve(parentPath)
   if (!agent || !isAgent(agent.value)) return null
   return {
     parent: agent.value as Record<string, unknown>,
-    key: 'interceptors',
+    key,
     value: undefined,
     parentPath,
   }
@@ -361,6 +363,17 @@ function setValue(
   found: NonNullable<ReturnType<typeof resolve>>,
   parsed: unknown
 ): ItemResult {
+  if (found.key === 'compactAtTokens' && isAgent(found.parent)) {
+    const refused = refuseCompactionThreshold(parsed)
+    if (refused) return { text: refused, changed: false }
+    const agent = found.parent as unknown as AgentDefinition
+    if (typeof parsed === 'number') agent.compactAtTokens = parsed
+    else delete agent.compactAtTokens
+    return {
+      text: `${path}: ${agent.compactAtTokens ?? 'default'}`,
+      changed: true,
+    }
+  }
   const was = typeOf(found.value)
   const now = typeOf(parsed)
   if (was !== 'empty' && was !== now) {

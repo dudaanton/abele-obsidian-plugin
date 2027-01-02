@@ -2597,6 +2597,12 @@ Only older history is replaced in the active context. Automatic compaction skips
 with no older ordinary exchange to replace, rather than repeatedly summarizing the same tail.
 The summary records earlier conversation; recent owner instructions take precedence over it.
 
+An agent-requested summary can fold older completed exchanges from the same owner turn.
+It retains the owner's instruction, queued input and newest complete exchange with its
+injections. Proactive notices and request outcomes are internal system records on the
+active branch. The outcome carries the request call id so a settled request can be
+recognized on reopen. A local divider may store estimated before and after counts.
+
 ## Pending chat turns
 
 Chat metadata records whether a turn with pending tool calls was unattended. Pending turns

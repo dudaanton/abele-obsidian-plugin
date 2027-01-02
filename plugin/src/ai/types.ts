@@ -885,6 +885,7 @@ export interface ChatMessage {
   fromSession?: { id: string; title: string; agent?: string; path?: string }
   /** A line a node session draws itself: compacting, compacted, woken by a background task. */
   sessionMark?: SessionMark
+  compactionCounts?: { before: number; after: number }
   /** The plan an agent keeps while it works, as it stands now: drawn where it first appeared. */
   sessionPlan?: SessionPlanEntry[]
 }

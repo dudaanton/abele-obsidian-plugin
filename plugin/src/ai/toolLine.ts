@@ -23,6 +23,7 @@ export const terminalText = (text: string): string =>
 
 /** MCP identifiers stay in details; the action line uses the server and action as words. */
 export function readableToolName(name?: string): string {
+  if (name === 'compact_context') return t('chat.compactContextTool')
   if (name === 'rename_chat') return t('settings.metadata.renameChat')
   if (name === 'set_file_trigger') return t('settings.metadata.setFileTrigger')
   if (name === 'manage_file_triggers') return t('settings.metadata.manageFileTriggers')
@@ -85,6 +86,7 @@ function paramsSummary(message: Pick<ChatMessage, 'toolName' | 'toolParams' | 't
     return extractResultPath(message.toolResult) || String(p?.path || '')
   }
   if (!p) return ''
+  if (name === 'compact_context' && typeof p.keep === 'string') return truncate(p.keep.trim(), 160)
   if (name === 'rename_chat' && typeof p.title === 'string') return truncate(p.title, 160)
   if (p.file_path) return truncate(String(p.file_path), 160)
   const command = commandText(p)

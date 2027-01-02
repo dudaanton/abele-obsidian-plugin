@@ -1383,7 +1383,11 @@ export class ChatSession
    * Records a compaction summary in both places it has to appear: as a divider the user sees,
    * and as an internal system marker that `getMessagesForModel` truncates the history at.
    */
-  applyCompactSummary(summary: string, retained: Message[] = []): void {
+  applyCompactSummary(
+    summary: string,
+    retained: Message[] = [],
+    counts?: ChatMessage['compactionCounts']
+  ): void {
     if (this.hasListenerData) summary = LISTENER_AUTHORITY + '\n' + summary
     // What was read before the summary is out of the model's sight from here on.
     this.readGuard.settle()
@@ -1391,6 +1395,7 @@ export class ChatSession
       id: nanoid(),
       role: 'system',
       content: summary,
+      compactionCounts: counts,
       timestamp: Date.now(),
     }
     this.appendChatMessage(divider)

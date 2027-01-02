@@ -1,5 +1,6 @@
 import { type Ref, type ShallowRef, type ComputedRef, ref } from 'vue'
 import { COMPACT_CONTEXT, pendingCompaction } from '../tools/CompactContextTool'
+import { compactionThreshold } from '../agents/compactionThreshold'
 import type { TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
 import { listenerRefusal } from '@/automations/listenerPermission'
@@ -727,7 +728,7 @@ export class ChatTurn {
               tokens < (previousOutcome.compactionOutcome?.tokens ?? 0) + 50_000
             const outcome = throttled
               ? { status: 'insufficient-history' }
-              : await this.host.summarizer.compactRequested(request.keep, controller.signal)
+              : await this.host.summarizer.compactRequested(request.keep, controller.signal, tokens)
             if (
               controller.signal.aborted ||
               this.host.destroyed ||
@@ -748,7 +749,7 @@ export class ChatTurn {
               role: 'system',
               compactionOutcome: {
                 callId: request.id,
-                tokens: throttled ? previousOutcome.compactionOutcome!.tokens : after,
+                tokens: throttled ? (previousOutcome.compactionOutcome?.tokens ?? after) : after,
               },
               content:
                 outcome.status === 'success'
@@ -765,7 +766,7 @@ export class ChatTurn {
             await this.host.summarizer.autoCompactIfNeeded({ ...options, tokens })
             return this.transcript.getMessagesForModel()
           }
-          const threshold = window ? Math.min(300_000, Math.floor(window * 0.75)) : 300_000
+          const threshold = compactionThreshold(this.host.agent.value?.compactAtTokens, window)
           const baseline = context.findLast(
             (message) =>
               message.role === 'system' &&

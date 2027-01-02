@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.compactContextTool': 'Saspiest kontekstu',
   'chat.queueOtherDevice': 'Gaida citā ierīcē',
   'chat.queueCancelling': 'Atceļ…',
   'chat.queueCancel': 'Atcelt',

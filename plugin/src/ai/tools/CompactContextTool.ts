@@ -14,7 +14,7 @@ export function validateKeep(value: unknown): string {
   return keep
 }
 
-export function createCompactContextTool(): AgentTool {
+export function createCompactContextTool(history?: () => Message[]): AgentTool {
   return {
     name: COMPACT_CONTEXT,
     label: 'Compact context',
@@ -27,7 +27,17 @@ export function createCompactContextTool(): AgentTool {
     },
     execute: async (_id, params) => {
       validateKeep(params.keep)
-      return { content: [{ type: 'text', text: COMPACTION_ACCEPTED }] }
+      const duplicate = history && pendingCompaction(history())
+      return {
+        content: [
+          {
+            type: 'text',
+            text: duplicate
+              ? 'Compaction is already requested for this batch.'
+              : COMPACTION_ACCEPTED,
+          },
+        ],
+      }
     },
   }
 }

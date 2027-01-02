@@ -82,6 +82,20 @@
               />
             </Setting>
 
+            <Setting
+              :name="t('settings.ai.AgentEditorModal.compactionThreshold')"
+              :desc="t('settings.ai.AgentEditorModal.compactionThresholdHint')"
+            >
+              <Input
+                type="number"
+                min="0"
+                step="1"
+                :aria-label="t('settings.ai.AgentEditorModal.compactionThreshold')"
+                :model-value="String(agent.compactAtTokens ?? '')"
+                @commit="setCompactionThreshold"
+              />
+            </Setting>
+
             <!-- The interceptors in the order they run, each given what the one before returned. -->
             <InterceptorList
               :entries="interceptorEntries"
@@ -443,6 +457,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { discoverSkills, type SkillInfo } from '@/ai/tools/SkillTool'
 import { toolDiscoveryMode, type AgentDefinition } from '@/ai/agents/types'
+import { validCompactionThreshold } from '@/ai/agents/compactionThreshold'
 import { interceptorScripts } from '@/ai/interceptor/runScript'
 import InterceptorList from './InterceptorList.vue'
 import { entriesOf } from '@/ai/interceptor/entries'
@@ -649,6 +664,11 @@ function selectBackground(key: string): void {
   }
   const [providerId, modelId] = key.split('::')
   patch({ auxiliaryProviderId: providerId || '', auxiliaryModelId: modelId || '' })
+}
+
+function setCompactionThreshold(value: string): void {
+  const tokens = value === '' ? undefined : Number(value)
+  if (validCompactionThreshold(tokens)) patch({ compactAtTokens: tokens })
 }
 
 // ── Interceptor ──

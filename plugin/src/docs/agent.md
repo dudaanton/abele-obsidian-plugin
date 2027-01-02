@@ -70,6 +70,12 @@ one gives only what was said in it, the same as an attached chat.
 
 ## Chats
 
+Ordinary local chats can receive a context notice at the agent's configured threshold and
+again after another 50,000 tokens of growth. Update your working notes if you use them,
+then call `compact_context` with what to preserve. Continue the current task after the
+outcome. A finished turn waits for the next ordinary turn. Delegated runs, unattended
+automation, comments and native node sessions have their own existing behavior.
+
 Chats live in the vault as `.abchat` files, so they survive a restart and can be searched. A
 long chat can be compacted: the older turns are replaced by a summary and the conversation
 carries on. The chat's own model writes that summary, with the chat's own system prompt, not the

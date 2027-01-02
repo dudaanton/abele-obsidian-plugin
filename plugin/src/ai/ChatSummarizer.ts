@@ -57,7 +57,11 @@ export interface SummarizerHost {
   /** Whether there is any conversation to compact. */
   hasInternalMessages(): boolean
   /** Records the summary as a visible divider and as an internal marker in one step. */
-  applyCompactSummary(summary: string, retained?: Message[]): void
+  applyCompactSummary(
+    summary: string,
+    retained?: Message[],
+    counts?: { before: number; after: number }
+  ): void
   backgroundSignal(): AbortSignal
   applyAutomaticTitle?(title: string, previous: string): Promise<void>
   readonly automaticTitleBase?: string
@@ -257,7 +261,11 @@ export class ChatSummarizer {
     await this.compactHistory(messages, messages.slice(retainFrom), false)
   }
 
-  async compactRequested(keep: string, signal?: AbortSignal): Promise<CompactionOutcome> {
+  async compactRequested(
+    keep: string,
+    signal?: AbortSignal,
+    before?: number
+  ): Promise<CompactionOutcome> {
     const messages = this.host.messagesForModel()
     const newest = messages.findLastIndex(
       (message) => message.role === 'assistant' && !isReplyCorrection(message)
@@ -271,7 +279,7 @@ export class ChatSummarizer {
           index !== owner && message.role === 'assistant' && !isReplyCorrection(message)
       )
     if (!older || this.host.pendingToolCalls.value.length) return { status: 'insufficient-history' }
-    return this.compactHistory(messages, retained, true, signal, keep)
+    return this.compactHistory(messages, retained, true, signal, keep, before)
   }
 
   private async compactHistory(
@@ -279,7 +287,8 @@ export class ChatSummarizer {
     retained: Message[],
     atIterationBoundary: boolean,
     turnSignal?: AbortSignal,
-    keep?: string
+    keep?: string,
+    before?: number
   ): Promise<CompactionOutcome> {
     if (!this.host.hasInternalMessages()) return { status: 'insufficient-history' }
     if ((this.host.isStreaming.value && !atIterationBoundary) || this.host.isCompacting.value) {
@@ -363,7 +372,22 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       summary = summary.trim()
       if (!summary) return { status: 'failure' }
 
-      this.host.applyCompactSummary(summary, retained)
+      if (before === undefined) {
+        this.host.applyCompactSummary(summary, retained)
+      } else {
+        const after =
+          (await this.contextTokens(
+            retained.filter(
+              (message) => message.role !== 'system' || message.compactionNotice === undefined
+            ),
+            signal
+          )) +
+          estimateTokens(`${ChatSummarizer.COMPACT_MARKER}\n\n${summary}`) +
+          estimateTokens(context.systemPrompt) +
+          estimateTokens(JSON.stringify(this.host.toolDefs()))
+        if (signal.aborted || generation !== this.host.generation) return { status: 'cancelled' }
+        this.host.applyCompactSummary(summary, retained, { before, after })
+      }
       await this.host.save()
       console.debug('[Abele compact] complete', { retained: retained.length })
       return { status: 'success' }

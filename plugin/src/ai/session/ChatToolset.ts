@@ -299,8 +299,8 @@ export class ChatToolset {
     // Every agent can read on in a result it was sent only the start of. Old node names stay
     // callable for an agent that still uses them, but are never offered (`LEGACY_NODE_TOOLS`).
     const hostTools = createHostTools(this.host.chat)
-    if (this.host.kind === 'chat' && !this.host.chat.automaticTurn)
-      hostTools.push(createCompactContextTool())
+    if (this.host.kind === 'chat' && !this.host.chat.automaticTurn && agent?.compactAtTokens !== 0)
+      hostTools.push(createCompactContextTool(() => this.host.chat.messagesForModel()))
     const everything = answersOnlyScripts(
       [...withBook, ...hostTools, createReadResultTool(this.host.results)].filter(
         (tool) => !this.host.toolCeiling || this.host.toolCeiling(tool)

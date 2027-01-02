@@ -1,5 +1,8 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const ru = {
+  'settings.ai.AgentEditorModal.compactionThreshold': 'Порог сжатия контекста (токены)',
+  'settings.ai.AgentEditorModal.compactionThresholdHint':
+    'Пустое поле означает 300 000 токенов. Порог ограничен 75 % окна модели. Введите 0, чтобы отключить проактивное сжатие.',
   'settings.keyAddress.waitTitle': 'Ключ ждёт разрешения',
   'settings.keyAddress.allow': 'Разрешить этот адрес',
   'settings.keyAddress.allowAndContinue': 'Разрешить и продолжить',

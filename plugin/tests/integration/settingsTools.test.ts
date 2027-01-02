@@ -177,6 +177,18 @@ describe('changing a setting', () => {
   })
 
   /** A typo that wrote would leave a key the plugin never reads sitting in the file for good. */
+  it('sets an absent compaction threshold and rejects fractional values', async () => {
+    const config = AbeleConfig.getInstance()
+    config.ai.agents = [createAgent({ id: 'sample-agent' })]
+    const path = 'ai.agents.0.compactAtTokens'
+    await answer(write, { path, value: '0' })
+    expect(config.ai.agents[0].compactAtTokens).toBe(0)
+    await answer(write, { path, value: '1.5' })
+    expect(config.ai.agents[0].compactAtTokens).toBe(0)
+    await answer(write, { path, value: 'null' })
+    expect(config.ai.agents[0].compactAtTokens).toBeUndefined()
+  })
+
   /** Set by path like the background model, but only ever to another agent that exists. */
   it("sets an agent's interceptor, and refuses one that is not another agent", async () => {
     const config = AbeleConfig.getInstance()
@@ -210,8 +222,26 @@ describe('changing a setting', () => {
       createAgent({ id: 'r1', name: 'Reviewer', utility: true }),
     ]
     const list = [
-      { id: 'ic-1', agentId: '', script: 'Sample guard', checks: 'answer', pattern: '', replyOnly: false, contextDepth: 0, enabled: true },
-      { id: 'ic-2', agentId: 'r1', script: '', checks: 'message', pattern: '', replyOnly: false, contextDepth: 0, enabled: true },
+      {
+        id: 'ic-1',
+        agentId: '',
+        script: 'Sample guard',
+        checks: 'answer',
+        pattern: '',
+        replyOnly: false,
+        contextDepth: 0,
+        enabled: true,
+      },
+      {
+        id: 'ic-2',
+        agentId: 'r1',
+        script: '',
+        checks: 'message',
+        pattern: '',
+        replyOnly: false,
+        contextDepth: 0,
+        enabled: true,
+      },
     ]
     await answer(write, { path: 'ai.agents.0.interceptors', value: JSON.stringify(list) })
     expect(config.ai.agents[0].interceptors?.map((e) => e.id)).toEqual(['ic-1', 'ic-2'])

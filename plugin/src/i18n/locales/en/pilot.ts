@@ -1,4 +1,7 @@
 export const en = {
+  'settings.ai.AgentEditorModal.compactionThreshold': 'Context compaction threshold (tokens)',
+  'settings.ai.AgentEditorModal.compactionThresholdHint':
+    'Leave empty for 300,000 tokens. The threshold is capped at 75% of the model window. Use 0 to disable proactive compaction.',
   'settings.keyAddress.waitTitle': 'A key is waiting',
   'settings.keyAddress.allow': 'Allow this address',
   'settings.keyAddress.allowAndContinue': 'Allow and continue',

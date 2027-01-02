@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.compactContextTool': 'Compactar contexto',
   'chat.queueOtherDevice': 'En espera en otro dispositivo',
   'chat.queueCancelling': 'Cancelando…',
   'chat.queueCancel': 'Cancelar',

@@ -1,5 +1,8 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const de = {
+  'settings.ai.AgentEditorModal.compactionThreshold': 'Schwelle für Kontextkomprimierung (Tokens)',
+  'settings.ai.AgentEditorModal.compactionThresholdHint':
+    'Leer lassen für 300.000 Tokens. Die Schwelle ist auf 75 % des Kontextfensters begrenzt. 0 deaktiviert die proaktive Komprimierung.',
   'settings.keyAddress.waitTitle': 'Ein Schlüssel wartet',
   'settings.keyAddress.allow': 'Diese Adresse erlauben',
   'settings.keyAddress.allowAndContinue': 'Erlauben und fortfahren',

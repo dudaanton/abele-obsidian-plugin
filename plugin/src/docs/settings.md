@@ -125,6 +125,10 @@ in old settings files and is moved to the keychain the next time the settings ar
 
 ## The agent
 
+An agent's `compactAtTokens` is optional. Leave it empty to use 300,000 tokens, capped at
+75% of the active model's window when known. Set it to 0 to disable proactive notices and
+`compact_context`. Manual compaction and the automatic 90% fallback remain available.
+
 Everything under `ai.`. `ai.enabled` is the whole feature. `ai.providers` are the model
 providers with their models; `ai.activeProviderId` and `ai.activeModelId` are the ones a new
 chat starts on, and `ai.auxiliaryModelId` is the background model that writes titles, recaps,

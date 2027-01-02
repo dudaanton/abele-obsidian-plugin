@@ -117,7 +117,7 @@ export function searchableParts(message: ChatMessage): Array<{ part: FindPart; t
       break
     case 'system':
       // A compaction's summary folds under a label; a short notice is the label.
-      if (message.content.length > 100) add('summary', message.content)
+      if (message.compactionCounts || message.content.length > 100) add('summary', message.content)
       else add('content', message.content)
       break
   }

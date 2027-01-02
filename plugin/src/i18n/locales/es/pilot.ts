@@ -1,5 +1,9 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const es = {
+  'settings.ai.AgentEditorModal.compactionThreshold':
+    'Umbral de compactación del contexto (tokens)',
+  'settings.ai.AgentEditorModal.compactionThresholdHint':
+    'Deja el campo vacío para usar 300 000 tokens. El umbral se limita al 75 % de la ventana del modelo. Usa 0 para desactivar la compactación proactiva.',
   'settings.keyAddress.waitTitle': 'Una clave está en espera',
   'settings.keyAddress.allow': 'Permitir esta dirección',
   'settings.keyAddress.allowAndContinue': 'Permitir y continuar',

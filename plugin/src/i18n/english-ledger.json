@@ -1,4 +1,24 @@
 {
+  "settings.ai.AgentEditorModal.compactionThreshold": {
+    "englishHash": "e7591a1a368b15a8ee5b33b1c2af5cf0daf560b227c8d474ff4b9bb864933a2c",
+    "context": "Agent editor compaction threshold",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.ai.AgentEditorModal.compactionThresholdHint": {
+    "englishHash": "036aa0532b8a3d3221ae3edd5a2b8c40fa6a2022c5048fa3163faa4a0c74bf70",
+    "context": "Agent editor compaction threshold",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "settings.imageImport.title": {
     "englishHash": "45f2a7728d2e37f958d2730b7e6738b609406fff56770d2a5ba71e8d9be800cb",
     "context": "Attachment import settings",

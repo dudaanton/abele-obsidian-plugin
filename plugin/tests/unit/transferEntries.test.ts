@@ -81,6 +81,18 @@ describe('location access travelling with agents', () => {
   })
 })
 
+describe('compaction threshold travelling with agents', () => {
+  it.each([undefined, 0, 450_000])('round-trips %s with an agent', (compactAtTokens) => {
+    const source = settings()
+    source.ai.agents = [createAgent({ id: 'sample-compact-agent', compactAtTokens })]
+    const entry = find(collectEntries(source), 'ai-agents', 'sample-compact-agent')!
+    const received = applyEntries([entry], settings())
+    expect(
+      received.ai.agents.find((agent) => agent.id === 'sample-compact-agent')?.compactAtTokens
+    ).toBe(compactAtTokens)
+  })
+})
+
 describe('tool discovery travelling with agents', () => {
   it('round-trips every mode, older ones included, in the whole agent definition', () => {
     for (const toolDiscovery of ['sections', 'all-at-once', 'all', 'by-group'] as const) {
