@@ -604,6 +604,102 @@ describe('ChatSummarizer.autoCompactIfNeeded', () => {
     expect(applied).toEqual([])
   })
 
+  it('automatically compacts two successive stretches of wakes and letters', async () => {
+    nextResponse = 'Sample summary'
+    const owner: Message = { role: 'user', content: 'Keep monitoring', timestamp: 0 }
+    let history: Message[] = [owner, modelAssistant(0)]
+    const applyCompactSummary = vi.fn((_summary: string, retained: Message[]) => {
+      history = [
+        {
+          role: 'system',
+          content: ChatSummarizer.COMPACT_MARKER,
+          timestamp: 0,
+          chatMessageId: 'divider',
+        },
+        ...retained.map((message) => ({ ...message, chatMessageId: 'divider' })),
+      ]
+    })
+    const { host } = buildHost({ messagesForModel: () => history, applyCompactSummary })
+    const summarizer = new ChatSummarizer(host)
+    for (let round = 0; round < 2; round++) {
+      const inputs: Message[] = ['Wake one', 'Letter two', 'Wake three', 'Letter four'].map(
+        (content, index) => ({
+          role: 'user',
+          provenance: 'chat-wake',
+          content,
+          timestamp: round * 10 + index,
+        })
+      )
+      for (const input of inputs) history.push(input, modelAssistant(950))
+      await summarizer.autoCompactIfNeeded()
+      expect(applyCompactSummary).toHaveBeenCalledTimes(round + 1)
+      expect(history.slice(1).map((message) => message.content)).toEqual([
+        inputs.at(-1)?.content,
+        modelAssistant(950).content,
+      ])
+    }
+  })
+
+  it.each([false, true])(
+    'retains the owner and current incoming batch with queued inputs = %s',
+    async (queued) => {
+      const owner: Message = { role: 'user', content: 'Keep monitoring', timestamp: 0 }
+      const letter: Message = {
+        role: 'user',
+        provenance: 'chat-wake',
+        content: 'Sample letter',
+        timestamp: 2,
+      }
+      const current: Message[] = queued
+        ? [
+            { role: 'user', content: 'Check the first result', timestamp: 3 },
+            { role: 'user', content: 'Check the second result', timestamp: 4 },
+          ]
+        : []
+      const unread: Message[] = [
+        { role: 'user', content: 'Unread sample one', timestamp: 6 },
+        { role: 'user', content: 'Unread sample two', timestamp: 7 },
+      ]
+      const latest: Message = {
+        ...modelAssistant(50),
+        content: [{ type: 'toolCall', id: 'sample-verify', name: 'read', arguments: {} }],
+        stopReason: 'toolUse',
+      }
+      const result: Message = {
+        role: 'toolResult',
+        toolCallId: 'sample-verify',
+        toolName: 'read',
+        content: [{ type: 'text', text: 'Sample verification' }],
+        timestamp: 5,
+        isError: false,
+      }
+      const applyCompactSummary = vi.fn()
+      const { host } = buildHost({
+        messagesForModel: () => [
+          owner,
+          modelAssistant(0),
+          letter,
+          ...current,
+          modelAssistant(0),
+          latest,
+          result,
+          ...unread,
+        ],
+        applyCompactSummary,
+      })
+      nextResponse = 'Sample summary'
+      await new ChatSummarizer(host).compactRequested('Keep the sample work')
+      expect(applyCompactSummary).toHaveBeenCalledWith('Sample summary', [
+        ...(queued ? [] : [owner]),
+        letter,
+        ...current,
+        latest,
+        result,
+        ...unread,
+      ])
+    }
+  )
+
   it('compacts older replies within one owner turn and keeps the instruction', async () => {
     const owner: Message = { role: 'user', content: 'Inspect the sample', timestamp: 1 }
     const newest = modelAssistant(0)

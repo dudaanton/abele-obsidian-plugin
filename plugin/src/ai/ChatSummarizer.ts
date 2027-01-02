@@ -273,14 +273,24 @@ export class ChatSummarizer {
     const newest = messages.findLastIndex(
       (message) => message.role === 'assistant' && !isReplyCorrection(message)
     )
-    const owner = this.latestOwner(messages.slice(0, newest))
-    const retained = messages.filter((_, index) => index === owner || index >= newest)
+    if (newest < 0) return { status: 'insufficient-history' }
+    const starts = this.incomingTurns(messages.slice(0, newest))
+    const owner = starts.findLast((start) => start.owner)?.index
+    const incoming = starts.at(-1)?.index ?? -1
+    const previousReply = messages
+      .slice(0, incoming < 0 ? 0 : incoming)
+      .findLastIndex((message) => message.role === 'assistant' && !isReplyCorrection(message))
+    // Consecutive inputs before a model reply are one batch, even when arriving via
+    // different sources. The latest owner instruction can be from an earlier batch.
+    const currentInputs = new Set(
+      starts.filter((start) => start.index > previousReply).map((start) => start.index)
+    )
+    const retained = messages.filter(
+      (_, index) => index === owner || currentInputs.has(index) || index >= newest
+    )
     const older = messages
       .slice(0, newest)
-      .some(
-        (message, index) =>
-          index !== owner && message.role === 'assistant' && !isReplyCorrection(message)
-      )
+      .some((message) => message.role === 'assistant' && !isReplyCorrection(message))
     if (!older || this.host.pendingToolCalls.value.length) return { status: 'insufficient-history' }
     return this.compactHistory(messages, retained, true, signal, keep, before, recordSuccess)
   }
@@ -522,40 +532,50 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
   }
 
   latestOwner(messages: Message[]): number {
+    return this.incomingTurns(messages).findLast((start) => start.owner)?.index ?? -1
+  }
+
+  private incomingTurns(messages: Message[]): { index: number; owner: boolean }[] {
     // Tool-generated images are user-role messages too, but must not supersede the owner.
     const injections = messages.flatMap((message) =>
       message.role === 'toolResult' ? (message.injectMessages ?? []) : []
     )
-    const toolMessageIds = new Set(
-      this.host.messages.value
-        .filter(
-          (message) =>
-            message.role === 'tool-call' ||
-            message.fromSession ||
-            message.sessionMark?.kind === 'notice'
-        )
-        .map((message) => message.id)
-    )
-    return messages.findLastIndex(
-      (message) =>
-        message.role === 'user' &&
-        !message.provenance &&
-        !isBindingAnnotation(message) &&
-        !toolMessageIds.has(message.chatMessageId ?? '') &&
-        !injections.some(
+    const bubbles = new Map(this.host.messages.value.map((message) => [message.id, message]))
+    return messages.flatMap((message, index) => {
+      if (
+        message.role !== 'user' ||
+        message.provenance === 'tool-injection' ||
+        isBindingAnnotation(message)
+      )
+        return []
+      const source = bubbles.get(message.chatMessageId ?? '')
+      if (
+        source?.role === 'tool-call' ||
+        injections.some(
           (injected) =>
             injected === message ||
             (injected.role === message.role &&
               injected.timestamp === message.timestamp &&
               JSON.stringify(injected.content) === JSON.stringify(message.content))
         )
-    )
+      )
+        return []
+      return [
+        {
+          index,
+          owner:
+            message.provenance !== 'chat-wake' &&
+            !source?.fromSession &&
+            source?.sessionMark?.kind !== 'notice',
+        },
+      ]
+    })
   }
 
-  /** Keep the latest owner turn and at least two messages; never split a tool exchange. */
+  /** Keep the latest incoming turn and at least two messages; never split a tool exchange. */
   private retainFrom(messages: Message[]): number {
-    const owner = this.latestOwner(messages)
-    let from = Math.min(owner < 0 ? messages.length : owner, Math.max(0, messages.length - 2))
+    const incoming = this.incomingTurns(messages).at(-1)?.index ?? messages.length
+    let from = Math.min(incoming, Math.max(0, messages.length - 2))
     const lastAssistant = messages.findLastIndex(
       (message) => message.role === 'assistant' && !isReplyCorrection(message)
     )

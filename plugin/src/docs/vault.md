@@ -2589,8 +2589,9 @@ a dismissed notice can be shown again on the next blocked application.
 
 A compaction divider stores the continuation summary as a visible system message and an internal
 `[Conversation compacted]` marker. The active model history starts at the latest marker, followed
-by unchanged recent messages: at least the last two messages, the latest owner input and all
-turns after it. Tool calls and their results remain together, including an unread tool batch
+by unchanged recent messages. Manual and automatic compaction retain at least the last two
+messages and the tail from the latest incoming turn, including a letter or wake. Tool calls
+and their results remain together, including an unread tool batch
 before queued owner input. Retained copies are linked to the divider for rewind/branch handling;
 original records remain available on earlier branches. Compaction never rolls back files.
 Only older history is replaced in the active context. Automatic compaction skips a context
@@ -2598,8 +2599,9 @@ with no older ordinary exchange to replace, rather than repeatedly summarizing t
 The summary records earlier conversation; recent owner instructions take precedence over it.
 
 An agent-requested summary can fold older completed exchanges from the same owner turn.
-It retains the owner's instruction, queued input and newest complete exchange with its
-injections. Proactive notices and request outcomes are internal system records on the
+It retains the latest owner instruction, the inputs that started the current turn, later
+unread inputs and the newest complete exchange with its injections. Proactive notices and
+request outcomes are internal system records on the
 active branch. The outcome carries the request call id so a settled request can be
 recognized on reopen. A local divider may store estimated before and after counts.
 Retained tool injections and chat wakes keep their provenance when linked to the divider.
