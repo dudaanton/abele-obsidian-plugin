@@ -229,7 +229,7 @@ return op==='ack'?true:reply.data`
           if(!surfaces.querySelector('.abele-chat-tree'))toggle.click()
           const tree=await until('chat tree',()=>surfaces.querySelector('.abele-chat-tree'))
           const path=backup.paths.at(-1)
-          const findRow=()=>[...tree.querySelectorAll('[data-chat]')].find(row=>row.dataset.chat===path)
+          const findRow=()=>[...tree.querySelectorAll('[data-chat]')].find(row=>row.dataset.chat===path||chats.getSession(row.dataset.chat)?.currentChatFile.value?.path===path)
           const closed=tree.querySelector('.abele-chat-tree__closed > .tree-item-self')
           if(!findRow()&&closed?.getAttribute('aria-expanded')!=='true')closed?.click()
           const row=await until('chat tree badge',()=>{const row=findRow();return row&&hasBadge(row)&&row})
