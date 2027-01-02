@@ -16,7 +16,7 @@ import type { Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
-let download = false
+let download: false | 'download_image' | 'download_file' = false
 let unattended = false
 let readOnly = false
 vi.mock('@/helpers/http', async (importOriginal) => ({
@@ -38,7 +38,7 @@ vi.mock('@/ai/client/OpenAIClient', () => ({
         : download
           ? [
               {
-                name: 'download_image',
+                name: download,
                 arguments: {
                   url: 'https://sample.example/picture.png',
                   filename: 'sample-picture',
@@ -127,7 +127,7 @@ async function runWith(targetScope: 'inherit' | 'full' | 'file') {
     permissionMode: download ? ('allow-all' as const) : ('allow-edit' as const),
     toolDiscovery: 'all-at-once' as const,
     toolSectionOpening: { web: 'always' as const },
-    toolModes: { download_image: 'auto' as const },
+    toolModes: { download_image: 'auto' as const, download_file: 'auto' as const },
   }
   const parentAgent = registry.create({ ...fields, scope: [{ type: 'folder', path: 'Project' }] })
   const target = registry.create({
@@ -172,17 +172,20 @@ describe('created files under a cached delegation ceiling', () => {
   })
 })
 
-it('reads its download through the delegated tool dispatcher and denies a neighbour', async () => {
-  download = true
-  destination = 'Attachments/sample-picture.png'
-  await app.vault.createFolder('Attachments')
-  await app.vault.createBinary('Attachments/sample-neighbour.png', new ArrayBuffer(4))
-  const result = await runWith('inherit')
-  const replies = result.branches[0].messages.filter((message) => message.toolStatus)
-  expect(app.vault.getAbstractFileByPath(destination), JSON.stringify(replies)).toBeTruthy()
-  expect(replies.filter((message) => message.toolStatus === 'rejected')).toHaveLength(1)
-  expect(result.branches[0].result).toContain('Attachments/sample-neighbour.png')
-})
+it.each(['download_image', 'download_file'] as const)(
+  'reads the output of %s through the delegated dispatcher and denies a neighbour',
+  async (tool) => {
+    download = tool
+    destination = 'Attachments/sample-picture.png'
+    await app.vault.createFolder('Attachments')
+    await app.vault.createBinary('Attachments/sample-neighbour.png', new ArrayBuffer(4))
+    const result = await runWith('inherit')
+    const replies = result.branches[0].messages.filter((message) => message.toolStatus)
+    expect(app.vault.getAbstractFileByPath(destination), JSON.stringify(replies)).toBeTruthy()
+    expect(replies.filter((message) => message.toolStatus === 'rejected')).toHaveLength(1)
+    expect(result.branches[0].result).toContain('Attachments/sample-neighbour.png')
+  }
+)
 
 it('snapshots grants for nested runs and tracks file identity across rename and deletion', async () => {
   const parent = new ScopeResolver()
@@ -219,7 +222,7 @@ it.each(['sample.abchat', 'sample.abcomment'])(
 )
 
 it('reads its download through the legacy unattended runner', async () => {
-  download = true
+  download = 'download_image'
   unattended = true
   destination = 'Attachments/sample-picture.png'
   const agent = AgentRegistry.getInstance().create({
