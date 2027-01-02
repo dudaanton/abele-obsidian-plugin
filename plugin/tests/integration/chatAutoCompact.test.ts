@@ -24,6 +24,7 @@ let extraToolStep: boolean
 let queueCorrection: boolean
 let requestCompaction: boolean
 let repeatCompaction: boolean
+let duplicateCompaction: boolean
 
 const reply = (content: AssistantMessage['content'], total: number): AssistantMessage => ({
   role: 'assistant',
@@ -150,6 +151,7 @@ beforeEach(() => {
   queueCorrection = false
   requestCompaction = false
   repeatCompaction = false
+  duplicateCompaction = false
   // Compaction now preserves the latest owner turn, so provide older work to replace.
   const history = session as unknown as {
     allChatMessages: ChatMessage[]
@@ -212,7 +214,14 @@ beforeEach(() => {
                     arguments: { keep: 'Retain the sample checkpoint' },
                   }
                 : { type: 'toolCall', id: 'call-one', name: 'sample_tool', arguments: {} },
-              { type: 'toolCall', id: 'call-two', name: 'sample_tool', arguments: {} },
+              duplicateCompaction
+                ? {
+                    type: 'toolCall',
+                    id: 'call-two',
+                    name: 'compact_context',
+                    arguments: { keep: 'Retain the duplicate directive' },
+                  }
+                : { type: 'toolCall', id: 'call-two', name: 'sample_tool', arguments: {} },
             ]
           : repeatCompaction && requests.length === 2
             ? [
@@ -451,6 +460,32 @@ describe('automatic compaction inside a tool loop', () => {
       role: 'system',
       compactionOutcome: { callId: 'call-one' },
     })
+  })
+
+  it('preserves duplicate call pairs but sends only the first directive to the summarizer', async () => {
+    usage = 780
+    requestCompaction = true
+    duplicateCompaction = true
+    vi.mocked(session.getTools).mockReturnValue([
+      createCompactContextTool(() => session.messagesForModel()),
+    ])
+    await session.sendMessage('Inspect the sample')
+    expect(helpers).toHaveLength(1)
+    expect(helpers[0].at(-1)?.content).toContain('Retain the sample checkpoint')
+    expect(helpers[0].at(-1)?.content).not.toContain(
+      'Additional details to preserve in the continuation summary: Retain the duplicate directive'
+    )
+    expect(requests).toHaveLength(2)
+    expect(requests[1].filter((message) => message.role === 'toolResult')).toMatchObject([
+      {
+        toolCallId: 'call-one',
+        content: [{ text: expect.stringContaining('Compaction requested.') }],
+      },
+      {
+        toolCallId: 'call-two',
+        content: [{ text: 'Compaction is already requested for this batch.' }],
+      },
+    ])
   })
 
   it('keeps the compaction cooldown when a later tool result injects an image', async () => {
