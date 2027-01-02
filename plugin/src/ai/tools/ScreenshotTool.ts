@@ -76,6 +76,16 @@ export const captureVisible: Capturer = async (el, rect, signal) => {
   const win = el.ownerDocument.defaultView
   if (!win) throw new Error('Screenshot window is unavailable')
   await waitForPaint(win, signal)
+  const painted = visibleRect(el)
+  if (
+    !painted ||
+    painted.x !== rect.x ||
+    painted.y !== rect.y ||
+    painted.width !== rect.width ||
+    painted.height !== rect.height
+  ) {
+    throw new Error('Screenshot area changed before capture')
+  }
   const contents = electronRemote(win)?.getCurrentWebContents()
   const mainContents = win === window ? undefined : electronRemote(window)?.getCurrentWebContents()
   // A popout can inherit the main window's require. Verify the renderer before capturing.

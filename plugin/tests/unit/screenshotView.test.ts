@@ -62,18 +62,23 @@ it('captures the current painted frame after changing the visible content', asyn
     value: () => ({ remote: { getCurrentWebContents: () => ({ capturePage }) } }),
   })
   try {
-    const result = captureVisible(document.createElement('div'), {
-      x: 0,
-      y: 0,
-      width: 300,
-      height: 200,
-    })
+    const rect = { x: 0, y: 0, width: 300, height: 200 }
+    const box = { left: 0, top: 0, right: 300, bottom: 200 }
+    const { content } = leaf(box)
+    const result = captureVisible(content, rect)
     expect(capturePage).not.toHaveBeenCalled()
     frames.shift()!(0)
     await Promise.resolve()
     expect(capturePage).not.toHaveBeenCalled()
     frames.shift()!(16)
     await expect(result).resolves.toBe('data:image/png;base64,AAAA')
+    expect(capturePage).toHaveBeenCalledTimes(1)
+    const moved = captureVisible(content, rect)
+    const missing = expect(moved).rejects.toThrow('Screenshot area changed before capture')
+    frames.shift()!(0)
+    content.remove()
+    frames.shift()!(16)
+    await missing
     expect(capturePage).toHaveBeenCalledTimes(1)
     vi.useFakeTimers()
     const stalled = captureVisible(document.createElement('div'), {
