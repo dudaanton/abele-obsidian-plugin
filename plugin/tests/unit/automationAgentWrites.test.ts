@@ -113,7 +113,7 @@ describe('an agent started by an automation', () => {
     expect(await app.vault.read(file(NOTE))).toBe('a tidy sample')
     expect(runs('Watch')).toHaveLength(1)
 
-    reindex(NOTE, { stage: 2 })
+    reindex(NOTE, { stage: 2 }, 'a tidy sample')
     await settle()
 
     expect(runs('Tidy')).toHaveLength(1)

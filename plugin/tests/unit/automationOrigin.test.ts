@@ -61,6 +61,37 @@ describe('a change nobody here made', () => {
 })
 
 describe('the automations behind a write', () => {
+  it('recognizes two delayed callbacks and distinguishes a later personal edit', async () => {
+    const path = a().path
+    for (const [chain, text] of [
+      ['first', 'sample first'],
+      ['second', 'sample second'],
+    ]) {
+      writes.markChain(path, [chain])
+      await vault().modify(a(), text)
+    }
+    await vault().modify(a(), 'sample personal')
+    vi.advanceTimersByTime(6000)
+    expect(writes.originOf(path, a().stat, 'sample first').chain).toEqual(['first'])
+    expect(writes.originOf(path, a().stat, 'sample second').chain).toEqual(['second'])
+    expect(writes.originOf(path, a().stat, 'sample personal').chain).toEqual([])
+  })
+
+  it('does not stamp a process that returned the existing content', async () => {
+    const path = a().path
+    await vault().modify(a(), 'sample personal')
+    writes.markChain(path, ['hook'])
+    await vault().process(a(), (current: string) => current)
+    expect(writes.originOf(path, a().stat, 'sample personal').chain).toEqual([])
+  })
+
+  it('expires an unindexed script write', async () => {
+    const path = a().path
+    writes.markChain(path, ['hook'])
+    await vault().modify(a(), 'sample unindexed')
+    vi.advanceTimersByTime(121_000)
+    expect(writes.originOf(path, a().stat, 'sample unindexed').chain).toEqual([])
+  })
   it('attributes delayed indexing to the actual write, then recognizes a later edit', async () => {
     const path = a().path
     writes.markChain(path, ['r1'])

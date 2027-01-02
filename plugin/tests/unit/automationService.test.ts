@@ -103,7 +103,7 @@ describe('switched on', () => {
     expect(runs()[0].status).toBe('done')
 
     // The script's own write, re-parsed: a task changed, which is what the rule waits for.
-    reindex(TASK, { type: 'task', completed: '2026-09-24', note: 'done' }, 'done')
+    reindex(TASK, { type: 'task', completed: '2026-09-24', note: 'done' }, 'milk\n\ndone')
     await settle()
 
     expect(runs()).toHaveLength(1)

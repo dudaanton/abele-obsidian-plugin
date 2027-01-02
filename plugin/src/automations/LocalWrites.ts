@@ -1,5 +1,6 @@
 import type { App, FileStats, TAbstractFile, TFile } from 'obsidian'
 import type { ChangeOrigin } from './types'
+import { contentHash } from '@/ai/readGuard'
 
 /**
  * Which notes this device has just written, and which automations wrote them.
@@ -41,8 +42,18 @@ interface Mark {
   /** The chain's own end. Only its automations move it: a person typing on does not. */
   chainUntil: number
   claimed?: boolean
+}
+
+interface WrittenVersion {
+  until: number
+  chain: string[]
+  content: string
   stamp?: Pick<FileStats, 'mtime' | 'size'>
 }
+
+const RETAIN_MS = 60_000
+const MAX_PATHS = 8192
+const MAX_VERSIONS = 64
 
 export const pathOf = (arg: unknown): string | null => {
   if (typeof arg === 'string') return arg
@@ -54,6 +65,8 @@ export const pathOf = (arg: unknown): string | null => {
 
 export class LocalWrites {
   private marks = new Map<string, Mark>()
+  private versions = new Map<string, WrittenVersion[]>()
+  private sweep?: number
   private active = false
 
   /** How long a write stays attributed: the metadata cache reports a save a moment after it. */
@@ -64,7 +77,7 @@ export class LocalWrites {
     const until = Date.now() + this.windowMs
     if (mark && !mark.claimed && mark.until > Date.now()) mark.until = until
     else this.marks.set(path, { until, chain: [], chainUntil: 0 })
-    this.prune()
+    this.scheduleSweep()
   }
 
   /** The automations — oldest first — whose script is writing this path. */
@@ -75,30 +88,55 @@ export class LocalWrites {
     for (const id of chain) if (!merged.includes(id)) merged.push(id)
     const until = Date.now() + this.windowMs
     this.marks.set(path, { until, chain: merged, chainUntil: until })
+    this.scheduleSweep()
   }
 
   originOf(
     path: string,
-    version?: Pick<FileStats, 'mtime' | 'size'>
+    version?: Pick<FileStats, 'mtime' | 'size'>,
+    data?: string
   ): { origin: ChangeOrigin; chain: string[] } {
     const mark = this.marks.get(path)
-    if (mark?.stamp && version) {
-      this.marks.delete(path)
-      return mark.stamp.mtime === version.mtime && mark.stamp.size === version.size
-        ? { origin: 'local', chain: [...mark.chain] }
-        : { origin: 'external', chain: [] }
+    const versions = this.versions.get(path)
+    if (!version && versions?.length && !mark) {
+      const last = versions.at(-1)
+      if (last.until > Date.now()) return { origin: 'local', chain: [...last.chain] }
+    }
+    if (version && versions?.length) {
+      const content = data === undefined ? undefined : contentHash(data)
+      const index = versions.findLastIndex(
+        (write) =>
+          write.until > Date.now() &&
+          (content === undefined
+            ? write.stamp?.mtime === version.mtime && write.stamp.size === version.size
+            : write.content === content)
+      )
+      if (index >= 0) {
+        const [write] = versions.splice(index, 1)
+        if (!versions.length) this.versions.delete(path)
+        return { origin: 'local', chain: [...write.chain] }
+      }
+      if (content === undefined) return { origin: 'external', chain: [] }
     }
     if (!mark || mark.until <= Date.now()) return { origin: 'external', chain: [] }
-    if (mark.claimed && version) this.marks.delete(path)
+    if (mark.claimed && version) return { origin: 'local', chain: [] }
     return { origin: 'local', chain: mark.chainUntil > Date.now() ? [...mark.chain] : [] }
   }
 
-  /** Forgets expired marks, so the map holds only the last few seconds of writing. */
-  private prune(): void {
-    if (this.marks.size < 200) return
-    const now = Date.now()
-    for (const [path, mark] of this.marks)
-      if (!mark.stamp && mark.until <= now) this.marks.delete(path)
+  private scheduleSweep(): void {
+    if (this.marks.size > MAX_PATHS) this.marks.delete(this.marks.keys().next().value)
+    if (this.versions.size > MAX_PATHS) this.versions.delete(this.versions.keys().next().value)
+    this.sweep ??= window.setTimeout(() => {
+      this.sweep = undefined
+      const now = Date.now()
+      for (const [path, mark] of this.marks) if (mark.until <= now) this.marks.delete(path)
+      for (const [path, writes] of this.versions) {
+        const live = writes.filter((write) => write.until > now)
+        if (live.length) this.versions.set(path, live)
+        else this.versions.delete(path)
+      }
+      if (this.marks.size || this.versions.size) this.scheduleSweep()
+    }, RETAIN_MS)
   }
 
   /**
@@ -126,35 +164,56 @@ export class LocalWrites {
             if (!path || invoking.has(path)) continue
             this.mark(path)
             const mark = this.marks.get(path)
-            if (!mark.chain.length) continue
+            if (!mark.chain.length && !this.versions.has(path)) continue
             mark.claimed = true
             invoking.add(path)
             claimed.push([path, mark])
           }
           return claimed
         }
-        const finish = (claimed: [string, Mark][], succeeded: boolean) => {
+        const finish = (claimed: [string, Mark][], content: string | undefined) => {
           for (const [path, mark] of claimed) {
-            if (this.marks.get(path) !== mark) continue
-            const stat = succeeded && (app.vault.getAbstractFileByPath(path) as TFile | null)?.stat
-            if (stat) mark.stamp = { mtime: stat.mtime, size: stat.size }
-            else this.marks.delete(path)
+            if (this.marks.get(path) === mark) this.marks.delete(path)
+            if (content === undefined || !this.active) continue
+            const stat = (app.vault.getAbstractFileByPath(path) as TFile | null)?.stat
+            const writes = this.versions.get(path) ?? []
+            writes.push({
+              content: contentHash(content),
+              until: Date.now() + RETAIN_MS,
+              chain: mark.chain,
+              stamp: stat && { mtime: stat.mtime, size: stat.size },
+            })
+            if (writes.length > MAX_VERSIONS) writes.shift()
+            this.versions.set(path, writes)
+            this.scheduleSweep()
           }
         }
         // Preserve the receiver and return value of the original method.
         const wrapper: Method = function (this: unknown, ...args: unknown[]) {
           const claimed = markArgs(args)
+          let content =
+            (name === 'modify' || name === 'create') && typeof args[1] === 'string'
+              ? args[1]
+              : undefined
+          if (claimed.length && name === 'process' && typeof args[1] === 'function') {
+            const transform = args[1] as (source: string) => string
+            args[1] = (source: string) => {
+              const next = transform(source)
+              if (next !== source) content = next
+              return next
+            }
+          }
           try {
             const result = (original as Method).apply(this, args)
             if (claimed.length) {
               void Promise.resolve(result).then(
-                () => finish(claimed, true),
-                () => finish(claimed, false)
+                () => finish(claimed, content),
+                () => finish(claimed, undefined)
               )
             }
             return result
           } catch (error) {
-            finish(claimed, false)
+            finish(claimed, undefined)
             throw error
           } finally {
             for (const [path] of claimed) invoking.delete(path)
@@ -178,6 +237,9 @@ export class LocalWrites {
       this.active = false
       for (const step of undo) step()
       this.marks.clear()
+      this.versions.clear()
+      window.clearTimeout(this.sweep)
+      this.sweep = undefined
     }
   }
 }

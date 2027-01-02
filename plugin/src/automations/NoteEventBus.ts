@@ -15,7 +15,8 @@ import type { ChangeOrigin, Frontmatter, NoteChange } from './types'
 
 export type OriginOf = (
   path: string,
-  version?: TFile['stat']
+  version?: TFile['stat'],
+  data?: string
 ) => { origin: ChangeOrigin; chain: string[] }
 
 export interface BusTiming {
@@ -151,7 +152,7 @@ export class NoteEventBus {
         : modified && changed.length === 0
     if (!changed.length && !bodyChanged) return
 
-    const { origin, chain } = this.originOf(file.path, file.stat)
+    const { origin, chain } = this.originOf(file.path, file.stat, data)
     this.emit({
       kinds: kindsFor({ before: previous.frontmatter, after }),
       path: file.path,
