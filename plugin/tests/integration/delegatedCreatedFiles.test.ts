@@ -6,7 +6,7 @@ import { createReadImageTool } from '@/ai/tools/ReadImageTool'
 import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
-import { DelegateRun } from '@/ai/DelegateRun'
+import { boundRunToParent, DelegateRun } from '@/ai/DelegateRun'
 import { RunStorage } from '@/ai/RunStorage'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -17,6 +17,7 @@ import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
 let download = false
 let unattended = false
+let readOnly = false
 vi.mock('@/helpers/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/helpers/http')>()),
   request: async () => ({
@@ -31,25 +32,30 @@ vi.mock('@/ai/client/OpenAIClient', () => ({
   OpenAIClient: class {
     async *stream(_model: unknown, _prompt: string, messages: Message[]) {
       const results = messages.filter((message) => message.role === 'toolResult')
-      const calls = download
-        ? [
-            {
-              name: 'download_image',
-              arguments: { url: 'https://sample.example/picture.png', filename: 'sample-picture' },
-            },
-            { name: 'read_image', arguments: { path: destination } },
-            { name: 'read_image', arguments: { path: 'Attachments/sample-neighbour.png' } },
-          ]
-        : [
-            { name: 'workspace', arguments: {} },
-            { name: 'create', arguments: { path: destination, content: 'initial' } },
-            { name: 'read', arguments: { path: destination } },
-            {
-              name: 'edit',
-              arguments: { path: destination, old_string: 'initial', new_string: 'updated' },
-            },
-            { name: 'workspace', arguments: {} },
-          ]
+      const calls = readOnly
+        ? [{ name: 'read_image', arguments: { path: destination } }]
+        : download
+          ? [
+              {
+                name: 'download_image',
+                arguments: {
+                  url: 'https://sample.example/picture.png',
+                  filename: 'sample-picture',
+                },
+              },
+              { name: 'read_image', arguments: { path: destination } },
+              { name: 'read_image', arguments: { path: 'Attachments/sample-neighbour.png' } },
+            ]
+          : [
+              { name: 'workspace', arguments: {} },
+              { name: 'create', arguments: { path: destination, content: 'initial' } },
+              { name: 'read', arguments: { path: destination } },
+              {
+                name: 'edit',
+                arguments: { path: destination, old_string: 'initial', new_string: 'updated' },
+              },
+              { name: 'workspace', arguments: {} },
+            ]
       const call = calls[results.length === 2 && unattended ? calls.length : results.length]
       const last = results.at(-1)
       yield {
@@ -107,6 +113,7 @@ beforeEach(() => {
   vi.spyOn(RunStorage.getInstance(), 'save').mockResolvedValue(null)
   download = false
   unattended = false
+  readOnly = false
   destination = 'Project/New.md'
 })
 afterEach(() => vi.restoreAllMocks())
@@ -251,4 +258,45 @@ it('does not grant a pre-existing file that a script overwrote', async () => {
   )
   expect(await app.vault.read(file)).toBe('after')
   expect(scope.isInScope(path)).toBe(false)
+})
+
+it("reads the direct caller's download through a nested delegated tool loop", async () => {
+  destination = 'Attachments/sample-picture.png'
+  const registry = AgentRegistry.getInstance()
+  const fields = {
+    providerId: provider.id,
+    modelId: 'sample-model',
+    permissionMode: 'allow-all' as const,
+    toolDiscovery: 'all-at-once' as const,
+    maxDelegateDepth: 2,
+  }
+  const rootAgent = registry.create({ ...fields, scope: [{ type: 'folder', path: 'Project' }] })
+  const worker = registry.create(fields)
+  const service = ChatService.getInstance()
+  const root = new ChatSession(service, undefined, { agentId: rootAgent.id })
+  const parent = new ChatSession(service, undefined, { agentId: worker.id, kind: 'run', depth: 1 })
+  try {
+    boundRunToParent(parent, root)
+    await createDownloadImageTool().execute(
+      'sample-download',
+      { url: 'https://sample.example/picture.png', filename: 'sample-picture' },
+      undefined,
+      { scope: parent.scopeResolver }
+    )
+    readOnly = true
+    vi.spyOn(parent, 'flush').mockResolvedValue(undefined)
+    const result = await new DelegateRun({
+      agent: worker,
+      parent,
+      task: 'Read the sample download',
+      items: [],
+      batchSize: 1,
+      parentToolCallId: 'sample-nested',
+    }).run()
+    expect(result.branches[0].result).toBe('Image loaded: ' + destination)
+    expect(root.scopeResolver.isInScope(destination)).toBe(false)
+  } finally {
+    parent.destroy()
+    root.destroy()
+  }
 })
