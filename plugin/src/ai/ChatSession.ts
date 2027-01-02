@@ -1245,9 +1245,14 @@ export class ChatSession
   }
 
   /** Restrict a run to the delegating parent's access, beneath its own selected scope. */
-  applyRunScope(entries: ScopeEntry[], fullVaultAccess: boolean, ceiling: ScopeResolver): void {
+  applyRunScope(
+    entries: ScopeEntry[],
+    fullVaultAccess: boolean,
+    ceiling: ScopeResolver,
+    inheritCreatedFiles = false
+  ): void {
     this.overrides.value = { ...this.overrides.value, scope: [...entries], fullVaultAccess }
-    this.scopeResolver.setCeiling(ceiling)
+    this.scopeResolver.setCeiling(ceiling, inheritCreatedFiles)
     this.applyScope(entries, fullVaultAccess)
   }
 

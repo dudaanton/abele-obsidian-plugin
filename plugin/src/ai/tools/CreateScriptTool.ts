@@ -74,8 +74,8 @@ export function createCreateScriptTool(): AgentTool {
 
       await noteAgentScriptWrite(app, path, content, ctx?.session?.scriptReviewChatId)
       assertExternalDestinationAvailable(app, path)
-      await app.vault.create(path, content)
-      scopeOf(ctx).addFile(path)
+      const file = await app.vault.create(path, content)
+      scopeOf(ctx).grantCreatedFile(file)
 
       return {
         content: [

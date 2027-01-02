@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { type App, TFile } from 'obsidian'
+import { type App } from 'obsidian'
 import { createCanvasTools } from '@/ai/tools/CanvasTools'
 import { createAgentTools } from '@/ai/tools'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -41,13 +41,13 @@ beforeEach(() => {
   scope = new ScopeResolver()
   scope.setFullVaultAccess(false)
   scope.entries.value = [{ type: 'file', path: 'sample.canvas' }]
-  delivery.mockResolvedValue({
-    file: Object.assign(new TFile(), { path: 'sample.pdf' }),
+  delivery.mockImplementation(async (app: App, options: { output: string }) => ({
+    file: await app.vault.createBinary(options.output, new ArrayBuffer(0)),
     revision: 'sample-revision',
     visible: ['near', 'far'],
     warnings: [],
     rasterBacked: true,
-  })
+  }))
 })
 it('registers an independent Ask permission, preserving explicit Off during migration', () => {
   expect(createAgentTools().some((t) => t.name === 'canvas_export')).toBe(true)

@@ -460,7 +460,7 @@ it('applies unattended permission admission and delegated ceilings without sourc
   run.permissionMode.value = 'allow-edit'
   await tool(run).execute('sample', request('sample.zip'))
   expect(parent.scopeResolver.isInScope('sample.zip')).toBe(false)
-  expect(run.scopeResolver.isInScope('sample.zip')).toBe(false) // ceiling remains
+  expect(run.scopeResolver.isInScope('sample.zip')).toBe(true)
   await expect(
     tool(run).execute('denied', { path: 'denied.zip', files: [{ path: 'Private/hidden.md' }] })
   ).rejects.toThrow(/scope/)

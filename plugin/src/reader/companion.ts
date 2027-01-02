@@ -295,7 +295,8 @@ export async function saveHighlight(
   where: NotesPlace,
   h: Highlight,
   chatPath?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onCreate?: (file: TFile) => void
 ): Promise<TFile> {
   signal?.throwIfAborted()
   // In a note several books share, and no template to say whose it is, the link says.
@@ -373,10 +374,17 @@ export async function saveHighlight(
   if (own) assignFileType(app, BOOK_LINK_KEY)
   if (template) {
     const md = newNoteFrom(template, vars)
-    return app.vault.create(path, own ? withCompanionProps(md, bookLink) : md)
+    const note = await app.vault.create(path, own ? withCompanionProps(md, bookLink) : md)
+    onCreate?.(note)
+    return note
   }
-  if (!own) return app.vault.create(path, `${vars.highlight}\n`)
+  if (!own) {
+    const note = await app.vault.create(path, `${vars.highlight}\n`)
+    onCreate?.(note)
+    return note
+  }
   const note = await app.vault.create(path, newHighlightsNote(bookLink, book.basename))
+  onCreate?.(note)
   await write(app, book, note, undefined, fresh, chatPath, undefined, undefined, signal)
   return note
 }

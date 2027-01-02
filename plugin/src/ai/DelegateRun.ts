@@ -294,7 +294,8 @@ export function boundRunToParent(run: ChatSession, parent: ChatSession): void {
   run.applyRunScope(
     inherit ? parent.scopeResolver.entries.value : target.scope,
     inherit ? parent.scopeResolver.fullVaultAccess.value : target.fullVaultAccess,
-    parent.scopeResolver.snapshot()
+    parent.scopeResolver.snapshot(),
+    inherit
   )
   // Always capture the stricter mode, even when equal: otherwise the computed mode keeps
   // following the executor and a later settings edit can lift it above the parent.

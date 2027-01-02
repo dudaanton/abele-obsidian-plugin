@@ -32,7 +32,8 @@ export class ObsidianExcalidrawVault implements ExcalidrawVault {
   /** `writeApp` makes the files: a chat's own window, when the agent asked. */
   constructor(
     private readonly app: App,
-    private readonly writeApp: App = app
+    private readonly writeApp: App = app,
+    private readonly onCreate?: (file: TFile) => void
   ) {}
 
   drawings(): Promise<string[]> {
@@ -60,11 +61,13 @@ export class ObsidianExcalidrawVault implements ExcalidrawVault {
   }
 
   async createText(path: string, text: string): Promise<void> {
-    await this.writeApp.vault.create(normalizePath(path), text)
+    const file = await this.writeApp.vault.create(normalizePath(path), text)
+    this.onCreate?.(file)
   }
 
   async createBinary(path: string, data: ArrayBuffer): Promise<() => Promise<void>> {
     const file = await this.writeApp.vault.createBinary(normalizePath(path), data)
+    this.onCreate?.(file)
     return async () => {
       // Retain the created object: a replacement at the same path is not ours to delete.
       if (this.app.vault.getAbstractFileByPath(file.path) === file)

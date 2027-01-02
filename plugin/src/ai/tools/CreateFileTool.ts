@@ -62,9 +62,9 @@ export function createCreateFileTool(opts?: {
       )
       signal?.throwIfAborted()
       assertExternalDestinationAvailable(app, safePath)
-      await app.vault.create(safePath, content)
+      const file = await app.vault.create(safePath, content)
       // Add new file to scope so agent can read/edit it
-      if (!opts?.skipScope) scopeOf(ctx).addFile(safePath)
+      if (ctx || !opts?.skipScope) scopeOf(ctx).grantCreatedFile(file)
       return {
         content: [{ type: 'text', text: `Created: ${safePath}${renamed ? ` (${renamed})` : ''}` }],
         // The path as well as the diff: it may not be the one that was asked for, and the

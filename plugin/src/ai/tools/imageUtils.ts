@@ -27,7 +27,8 @@ export async function saveImageToVault(
   dataUrl: string,
   nameHint?: string,
   signal?: AbortSignal,
-  app: App = GlobalStore.getInstance().app
+  app: App = GlobalStore.getInstance().app,
+  scope?: ScopeResolver
 ): Promise<string> {
   const folder = await getAttachmentFolder(signal, app)
 
@@ -64,6 +65,7 @@ export async function saveImageToVault(
     new Blob([buffer], { type: `image/${match[1]}` }),
     signal
   )
+  if (scope) includeSavedImage(scope, saved)
   return saved.path
 }
 
@@ -82,9 +84,9 @@ export async function readImageAsDataUrl(path: string): Promise<string> {
 }
 
 /** The file is already durable. A scope update failure must not invite another generation. */
-export function includeSavedImage(scope: ScopeResolver, path: string): void {
+function includeSavedImage(scope: ScopeResolver, file: TFile): void {
   try {
-    scope.addFile(path)
+    scope.grantCreatedFile(file)
   } catch (error) {
     logToolException(error)
   }

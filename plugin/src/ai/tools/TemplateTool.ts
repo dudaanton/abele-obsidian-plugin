@@ -135,7 +135,7 @@ export function createApplyTemplateTool(): AgentTool {
       console.debug('[apply_template] path:', path, 'variables:', Object.fromEntries(userValues))
 
       const file = await service.createNoteFromTemplate(template, userValues, signal, appOf(ctx))
-      scopeOf(ctx).addFile(file.path)
+      scopeOf(ctx).grantCreatedFile(file)
 
       return {
         content: [{ type: 'text', text: `Created: ${file.path}` }],

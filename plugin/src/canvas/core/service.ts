@@ -35,7 +35,7 @@ export interface GraphSnapshot {
 export interface GraphStore {
   snapshot(key: string): Promise<GraphSnapshot>
   read(key: string): Promise<CanvasGraph>
-  create(key: string, graph: CanvasGraph, signal?: AbortSignal): Promise<void>
+  create(key: string, graph: CanvasGraph, signal?: AbortSignal): Promise<unknown>
   change(
     key: string,
     revision: string,

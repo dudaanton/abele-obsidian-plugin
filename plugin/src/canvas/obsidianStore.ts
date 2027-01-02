@@ -297,10 +297,10 @@ export class ObsidianCanvasStore implements GraphStore {
   async read(key: string): Promise<CanvasGraph> {
     return (await this.snapshot(key)).graph
   }
-  async create(key: string, graph: CanvasGraph, signal?: AbortSignal): Promise<void> {
+  async create(key: string, graph: CanvasGraph, signal?: AbortSignal): Promise<TFile> {
     const path = canvasPath(key),
       text = serializeCanvas(graph)
-    await canvasDocuments(this.app).serial(path, async () => {
+    return canvasDocuments(this.app).serial(path, async () => {
       signal?.throwIfAborted()
       assertExternalDestinationAvailable(this.app, path)
       if (this.app.vault.getAbstractFileByPath(path))
@@ -315,7 +315,7 @@ export class ObsidianCanvasStore implements GraphStore {
       }
       signal?.throwIfAborted()
       assertExternalDestinationAvailable(this.app, path)
-      await this.writeApp.vault.create(path, text)
+      return this.writeApp.vault.create(path, text)
     })
   }
   change(

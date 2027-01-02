@@ -1,7 +1,7 @@
 import type { AgentTool } from '../client'
 import { request as requestUrl, headerValue, type NetworkRequest } from '@/helpers/http'
 import { getAttachmentFolder } from './imageUtils'
-import { appOf, type ToolContext } from '../toolContext'
+import { appOf, scopeOf, type ToolContext } from '../toolContext'
 import { nanoid } from 'nanoid'
 import { prepareSecretRequest, redactSecrets, type SecretRequest } from './secretUtils'
 import { BASIC_AUTH_PARAMETER } from '@/secrets/basicAuth'
@@ -125,6 +125,7 @@ async function downloadToVault(
     new Blob([response.arrayBuffer], { type: contentType }),
     signal
   )
+  scopeOf(ctx).grantCreatedFile(saved)
   return saved.path
 }
 

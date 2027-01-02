@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runSubAgent } from '@/ai/SubAgentRunner'
+import { createDownloadImageTool } from '@/ai/tools/DownloadImageTool'
+import { createWriteFileTool } from '@/ai/tools/WriteFileTool'
+import { createReadImageTool } from '@/ai/tools/ReadImageTool'
+import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { DelegateRun } from '@/ai/DelegateRun'
@@ -10,22 +15,42 @@ import type { Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
+let download = false
+let unattended = false
+vi.mock('@/helpers/http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/helpers/http')>()),
+  request: async () => ({
+    status: 200,
+    headers: { 'content-type': 'image/png' },
+    arrayBuffer: Uint8Array.of(137, 80, 78, 71).buffer,
+  }),
+}))
+
 let destination = 'Project/New.md'
 vi.mock('@/ai/client/OpenAIClient', () => ({
   OpenAIClient: class {
     async *stream(_model: unknown, _prompt: string, messages: Message[]) {
       const results = messages.filter((message) => message.role === 'toolResult')
-      const calls = [
-        { name: 'workspace', arguments: {} },
-        { name: 'create', arguments: { path: destination, content: 'initial' } },
-        { name: 'read', arguments: { path: destination } },
-        {
-          name: 'edit',
-          arguments: { path: destination, old_string: 'initial', new_string: 'updated' },
-        },
-        { name: 'workspace', arguments: {} },
-      ]
-      const call = calls[results.length]
+      const calls = download
+        ? [
+            {
+              name: 'download_image',
+              arguments: { url: 'https://sample.example/picture.png', filename: 'sample-picture' },
+            },
+            { name: 'read_image', arguments: { path: destination } },
+            { name: 'read_image', arguments: { path: 'Attachments/sample-neighbour.png' } },
+          ]
+        : [
+            { name: 'workspace', arguments: {} },
+            { name: 'create', arguments: { path: destination, content: 'initial' } },
+            { name: 'read', arguments: { path: destination } },
+            {
+              name: 'edit',
+              arguments: { path: destination, old_string: 'initial', new_string: 'updated' },
+            },
+            { name: 'workspace', arguments: {} },
+          ]
+      const call = calls[results.length === 2 && unattended ? calls.length : results.length]
       const last = results.at(-1)
       yield {
         type: 'done',
@@ -80,6 +105,8 @@ beforeEach(() => {
   }
   vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
   vi.spyOn(RunStorage.getInstance(), 'save').mockResolvedValue(null)
+  download = false
+  unattended = false
   destination = 'Project/New.md'
 })
 afterEach(() => vi.restoreAllMocks())
@@ -89,7 +116,10 @@ async function runWith(targetScope: 'inherit' | 'full' | 'file') {
   const fields = {
     providerId: provider.id,
     modelId: 'sample-model',
-    permissionMode: 'allow-edit' as const,
+    permissionMode: download ? ('allow-all' as const) : ('allow-edit' as const),
+    toolDiscovery: 'all-at-once' as const,
+    toolSectionOpening: { web: 'always' as const },
+    toolModes: { download_image: 'auto' as const },
   }
   const parentAgent = registry.create({ ...fields, scope: [{ type: 'folder', path: 'Project' }] })
   const target = registry.create({
@@ -122,14 +152,103 @@ describe('created files under a cached delegation ceiling', () => {
       expect(result.branches[0].result).toContain('New.md')
     }
   )
-  it('still cannot read or edit a created file outside the parent folder', async () => {
+  it('can read and edit its own new file outside the parent folder', async () => {
     destination = 'Separate/New.md'
     const result = await runWith('full')
     const file = app.vault.getAbstractFileByPath(destination)!
-    expect(await app.vault.read(file as never)).toBe('initial')
+    expect(await app.vault.read(file as never)).toBe('updated')
     expect(
       result.branches[0].messages.filter((message) => message.toolStatus === 'rejected')
-    ).toHaveLength(2)
-    expect(result.branches[0].result).not.toContain('Separate')
+    ).toHaveLength(0)
+    expect(result.branches[0].result).toContain('Separate')
   })
+})
+
+it('reads its download through the delegated tool dispatcher and denies a neighbour', async () => {
+  download = true
+  destination = 'Attachments/sample-picture.png'
+  await app.vault.createFolder('Attachments')
+  await app.vault.createBinary('Attachments/sample-neighbour.png', new ArrayBuffer(4))
+  const result = await runWith('inherit')
+  const replies = result.branches[0].messages.filter((message) => message.toolStatus)
+  expect(app.vault.getAbstractFileByPath(destination), JSON.stringify(replies)).toBeTruthy()
+  expect(replies.filter((message) => message.toolStatus === 'rejected')).toHaveLength(1)
+  expect(result.branches[0].result).toContain('Attachments/sample-neighbour.png')
+})
+
+it('snapshots grants for nested runs and tracks file identity across rename and deletion', async () => {
+  const parent = new ScopeResolver()
+  const child = new ScopeResolver()
+  child.setCeiling(parent.snapshot())
+  const file = await app.vault.create('sample-output.md', 'output')
+  child.addFile(file.path)
+  expect(child.isInScope(file.path)).toBe(false)
+  child.grantCreatedFile(file)
+  const nested = new ScopeResolver()
+  nested.setCeiling(child.snapshot(), true)
+  expect(nested.isInScope(file.path)).toBe(true)
+  expect(parent.isInScope(file.path)).toBe(false)
+  const later = await app.vault.create('sample-later.md', 'output')
+  child.grantCreatedFile(later)
+  expect(nested.isInScope(later.path)).toBe(false)
+  await app.vault.rename(file, 'sample-renamed.md')
+  expect(nested.isInScope('sample-renamed.md')).toBe(true)
+  await app.vault.delete(file)
+  await app.vault.create('sample-renamed.md', 'replacement')
+  expect(nested.isInScope('sample-renamed.md')).toBe(false)
+  expect(child.isInScope('sample-renamed.md')).toBe(false)
+})
+
+it.each(['sample.abchat', 'sample.abcomment'])(
+  'keeps %s private even when created by the run',
+  async (path) => {
+    const scope = new ScopeResolver()
+    scope.setFullVaultAccess(true)
+    scope.grantCreatedFile(await app.vault.create(path, 'sample'))
+    expect(scope.isInScope(path)).toBe(false)
+    expect(scope.filterInScope([path])).toEqual([])
+  }
+)
+
+it('reads its download through the legacy unattended runner', async () => {
+  download = true
+  unattended = true
+  destination = 'Attachments/sample-picture.png'
+  const agent = AgentRegistry.getInstance().create({
+    providerId: provider.id,
+    modelId: 'sample-model',
+    permissionMode: 'allow-all',
+    scope: [{ type: 'folder', path: 'Project' }],
+    toolModes: { download_image: 'auto' },
+  })
+  const ceiling = new ScopeResolver()
+  ceiling.addFolder('Project')
+  const scope = ceiling.snapshot()
+  scope.setCeiling(ceiling)
+  const result = await runSubAgent(
+    {
+      systemPrompt: 'Sample worker',
+      userMessage: 'Download and read the picture',
+      model: { ...provider.models[0], baseUrl: provider.baseUrl, apiKey: '' },
+      tools: [createDownloadImageTool(), createReadImageTool()],
+    },
+    agent,
+    scope
+  )
+  expect(result).toBe('Image loaded: ' + destination)
+})
+
+it('does not grant a pre-existing file that a script overwrote', async () => {
+  const path = 'sample-existing.md'
+  const file = await app.vault.create(path, 'before')
+  const scope = new ScopeResolver()
+  scope.setCeiling(new ScopeResolver())
+  await createWriteFileTool({ skipScope: true, scriptAuthor: true }).execute(
+    'sample-overwrite',
+    { path, content: 'after' },
+    undefined,
+    { scope }
+  )
+  expect(await app.vault.read(file)).toBe('after')
+  expect(scope.isInScope(path)).toBe(false)
 })

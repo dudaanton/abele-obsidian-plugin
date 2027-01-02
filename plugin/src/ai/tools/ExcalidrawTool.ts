@@ -35,7 +35,9 @@ export function createImportExcalidrawTool(): AgentTool {
     execute: async (_id, params, signal, ctx) => {
       const { app } = GlobalStore.getInstance()
       const scope = scopeOf(ctx)
-      const vault = new ObsidianExcalidrawVault(app, appOf(ctx))
+      const vault = new ObsidianExcalidrawVault(app, appOf(ctx), (file) =>
+        scope.grantCreatedFile(file)
+      )
       const path = typeof params.path === 'string' ? params.path.trim() : ''
       if (!path && params.all !== true) throw new Error('Give `path`, or `all: true`.')
       if (path && params.all === true) throw new Error('Give `path` or `all`, not both.')
@@ -53,7 +55,6 @@ export function createImportExcalidrawTool(): AgentTool {
       for (const source of sources) {
         signal?.throwIfAborted()
         const report = await migrateOne(vault, source, { known, force: params.force === true })
-        if (report.status === 'migrated' && report.target) scope.addFile(report.target)
         files.push(report)
       }
       const report = summarize(files)

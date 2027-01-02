@@ -62,8 +62,8 @@ export function createCopyFileTool(opts?: {
           ctx?.session?.scriptReviewChatId
         )
       assertExternalDestinationAvailable(app, safeTo)
-      await app.vault.createBinary(safeTo, content)
-      scopeOf(ctx).invalidate()
+      const copy = await app.vault.createBinary(safeTo, content)
+      if (ctx || !opts?.skipScope) scopeOf(ctx).grantCreatedFile(copy)
       return {
         content: [
           { type: 'text', text: `Copied: ${from} → ${safeTo}${renamed ? ` (${renamed})` : ''}` },

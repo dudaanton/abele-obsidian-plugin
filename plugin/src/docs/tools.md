@@ -285,8 +285,12 @@ With the review of scripts switched off there is no such line and no notificatio
 
 `web_search` (Brave), `fetch`, `download_image`, `download_file`.
 
-Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to
-30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
+Downloads return the saved vault path. The creating chat can use the new file even when
+its delegated workspace excludes the attachment folder. This access follows the file while
+the chat is open and ends if the file is deleted. Returning a path to the delegating chat
+leaves that chat subject to its own workspace access.
+
+Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to 30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
 
 Use `fetch` with `background: {purpose: "Read shipment updates", format: "lines", wake: "output", contains: "READY"}` to
 collect output as complete records and return a task ID before the request finishes. Formats
@@ -797,7 +801,8 @@ All selected files must remain visible and unchanged throughout packing. A singl
 missing, changed or invalid source rejects the entire selection, never silently filters it.
 A listable ancestor does not grant access to its siblings. Ordinary write approval allows a new
 output outside readable scope, but never widens source access. Successful creation adds the
-output only to the originating caller's scope; delegated scope ceilings remain authoritative.
+output to the creating chat's scope, including a delegated chat. Source access still follows
+the workspace ceiling.
 Confirm all asks, Allow edits/Allow all admits creation, and unattended callers cannot ask.
 
 Ordinary files preserve raw binary, text BOMs and line endings. Chat logs, including logs

@@ -7,6 +7,10 @@ import { renamedScope } from './scopeEntries'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 
+function isPrivatePath(path: string): boolean {
+  return isChatLog(path) || path.toLowerCase().endsWith('.abcomment')
+}
+
 export interface ScopeEntry {
   type: 'file' | 'folder' | 'pattern' | 'group'
   path: string
@@ -67,7 +71,11 @@ export class ScopeResolver {
   /** Runtime-only delegation ceiling; it is not a permission loaded from a chat file. */
   private ceiling: ScopeResolver | null = null
 
-  setCeiling(scope: ScopeResolver): void {
+  private readonly createdFiles = new Set<TFile>()
+  private inheritCreatedFiles = false
+
+  setCeiling(scope: ScopeResolver, inheritCreatedFiles = false): void {
+    this.inheritCreatedFiles = inheritCreatedFiles
     this.ceiling = scope
     this._cache = null
   }
@@ -91,6 +99,8 @@ export class ScopeResolver {
     copy.entries.value = this.entries.value.map((entry) => ({ ...entry }))
     copy.fullVaultAccess.value = this.fullVaultAccess.value
     copy.ceiling = this.ceiling?.snapshot() ?? null
+    for (const file of this.createdFiles) copy.createdFiles.add(file)
+    copy.inheritCreatedFiles = this.inheritCreatedFiles
     return copy
   }
 
@@ -130,6 +140,27 @@ export class ScopeResolver {
   })
 
   // ── Mutations ──
+
+  /** Call only with the file returned by a successful exclusive create. */
+  grantCreatedFile(file: TFile): void {
+    if (isPrivatePath(file.path)) return
+    this.createdFiles.add(file)
+    this.invalidate()
+  }
+
+  private *liveCreatedFiles(): Generator<TFile> {
+    const { vault } = GlobalStore.getInstance().app
+    for (const file of this.createdFiles) {
+      if (vault.getAbstractFileByPath(file.path) !== file) this.createdFiles.delete(file)
+      else if (!isPrivatePath(file.path)) yield file
+    }
+    if (this.inheritCreatedFiles && this.ceiling) yield* this.ceiling.liveCreatedFiles()
+  }
+
+  private hasCreatedFile(path: string): boolean {
+    for (const file of this.liveCreatedFiles()) if (file.path === path) return true
+    return false
+  }
 
   addFile(path: string): void {
     if (!this.entries.value.some((e) => e.type === 'file' && e.path === path)) {
@@ -184,6 +215,12 @@ export class ScopeResolver {
 
   /** Resolve all scope entries to a set of file paths */
   resolve(): Set<string> {
+    const base = this.resolveEntries()
+    const created = [...this.liveCreatedFiles()]
+    return created.length ? new Set([...base, ...created.map((file) => file.path)]) : base
+  }
+
+  private resolveEntries(): Set<string> {
     this.watchVault()
     const { app } = GlobalStore.getInstance()
     const offloads = tokenOffloadsOf(app.vault, pathCoordinatorOf(app.vault))
@@ -200,7 +237,7 @@ export class ScopeResolver {
     if (this.fullVaultAccess.value) {
       for (const file of app.vault.getFiles()) {
         if (
-          file.extension !== 'abcomment' &&
+          !isPrivatePath(file.path) &&
           offloads.originalPath(file.path) === file.path &&
           (!this.ceiling || this.ceiling.isInScope(file.path))
         )
@@ -274,14 +311,17 @@ export class ScopeResolver {
 
   /** Check if a file path is within scope */
   isInScope(path: string): boolean {
+    if (isPrivatePath(path)) return false
+    if (this.hasCreatedFile(path)) return true
     if (this.ceiling && !this.ceiling.isInScope(path)) return false
     if (this.fullVaultAccess.value) return true
-    return this.resolve().has(path)
+    return this.resolveEntries().has(path)
   }
 
   /** Path-based entries still cover a file after a deletion or rename. */
   canObserveFileChange(path: string): boolean {
     if (isChatLog(path) || path.toLowerCase().endsWith('.abcomment')) return false
+    if (this.hasCreatedFile(path)) return true
     if (this.ceiling && !this.ceiling.canObserveFileChange(path)) return false
     return (
       this.fullVaultAccess.value ||
@@ -319,7 +359,7 @@ export class ScopeResolver {
 
   /** Filter paths to only those in scope */
   filterInScope(paths: string[]): string[] {
-    if (this.fullVaultAccess.value) return this.ceiling ? this.ceiling.filterInScope(paths) : paths
+    if (this.fullVaultAccess.value) return paths.filter((path) => this.isInScope(path))
     const resolved = this.resolve()
     return paths.filter((p) => resolved.has(p))
   }
@@ -535,6 +575,7 @@ export class ScopeResolver {
 
   destroy(): void {
     this.stopWatching()
+    this.createdFiles.clear()
     this.invalidate()
     this.clear()
     if (ScopeResolver.instance === this) ScopeResolver.instance = null

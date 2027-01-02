@@ -14,8 +14,21 @@ import { NodeObsidianDelegate, nodeConversation } from '@/node/NodeObsidianDeleg
 import type { ObsidianInvocation } from '@/node/NodeObsidianExecutor'
 import type { ChatSession } from '@/ai/ChatSession'
 
+import { createDownloadImageTool } from '@/ai/tools/DownloadImageTool'
+import { createReadImageTool } from '@/ai/tools/ReadImageTool'
+import { subAgentRefusal } from '@/ai/SubAgentRunner'
+
+vi.mock('@/helpers/http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/helpers/http')>()),
+  request: async () => ({
+    status: 200,
+    headers: { 'content-type': 'image/png' },
+    arrayBuffer: Uint8Array.of(137, 80, 78, 71).buffer,
+  }),
+}))
+
 afterEach(() => vi.restoreAllMocks())
-function fixture(lostClaim = false, gate?: Promise<void>) {
+function fixture(lostClaim = false, gate?: Promise<void>, download = false) {
   useVault([{ path: 'sample.md', content: 'Sample' }])
   AgentRegistry.destroy()
   AbeleConfig.getInstance().ai = structuredClone(DEFAULT_AI_SETTINGS)
@@ -126,6 +139,24 @@ function fixture(lostClaim = false, gate?: Promise<void>) {
         if (gate) await gate
         expect(scope.isInScope('sample.md')).toBe(true)
         expect(scope.isInScope('outside.md')).toBe(false)
+        if (download) {
+          const saved = await createDownloadImageTool().execute(
+            'sample-download',
+            {
+              url: 'https://sample.example/picture.png',
+              filename: 'sample-node-picture',
+            },
+            undefined,
+            { scope }
+          )
+          const path = 'Attachments/sample-node-picture.png'
+          expect(saved.content).toEqual([{ type: 'text', text: 'Saved: ' + path }])
+          expect(subAgentRefusal('read_image', { path }, agent, scope)).toBeNull()
+          const read = await createReadImageTool().execute('sample-read', { path }, undefined, {
+            scope,
+          })
+          expect(read.content).toEqual([{ type: 'text', text: 'Image loaded: ' + path }])
+        }
         expect(options!.toolCeiling!({ name: 'create' } as never)).toBe(false)
         session.allMessages.value = [
           { id: 'sample-answer', role: 'assistant', content: 'Sample result', timestamp: 1 },
@@ -166,7 +197,7 @@ function fixture(lostClaim = false, gate?: Promise<void>) {
   return { host, store, request, starts, history, invocation, branch, sessions, run }
 }
 it('claims once, runs a private ordinary branch under its parent ceiling and records history before settling', async () => {
-  const f = fixture()
+  const f = fixture(false, undefined, true)
   try {
     await f.host.handle(f.invocation, new AbortController().signal)
     await f.host.handle(f.invocation, new AbortController().signal)

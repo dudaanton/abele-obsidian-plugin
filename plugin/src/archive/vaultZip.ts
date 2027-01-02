@@ -254,7 +254,7 @@ export async function createVaultZip(value: unknown, context: VaultZipContext): 
         let warning: string | undefined
         try {
           validateWrite()
-          scope.addFile(request.path)
+          scope.grantCreatedFile(file)
         } catch {
           warning = 'Saved, but the invocation is no longer authorized; no scope grant was made'
         }

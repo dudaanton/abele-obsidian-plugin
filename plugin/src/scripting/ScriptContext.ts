@@ -945,10 +945,11 @@ export function buildScriptContext(opts: {
               await app.vault.createFolder(dir)
             s.throwIfAborted()
             assertExternalDestinationAvailable(app, path)
-            await app.vault.createBinary(
+            const created = await app.vault.createBinary(
               path,
               data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
             )
+            opts.toolContext?.scope.grantCreatedFile(created)
           },
         },
         s

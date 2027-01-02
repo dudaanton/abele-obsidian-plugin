@@ -313,12 +313,11 @@ export function createCanvasTools(): AgentTool[] {
           hostMetrics()
         )
         signal?.throwIfAborted()
-        await new ObsidianCanvasStore(GlobalStore.getInstance().app, appOf(ctx)).create(
-          key,
-          graph,
-          signal
-        )
-        scopeOf(ctx).addFile(key)
+        const file = await new ObsidianCanvasStore(
+          GlobalStore.getInstance().app,
+          appOf(ctx)
+        ).create(key, graph, signal)
+        scopeOf(ctx).grantCreatedFile(file)
         return {
           ...answer({
             path: key,
@@ -482,7 +481,7 @@ export function createCanvasTools(): AgentTool[] {
           },
           GlobalStore.getInstance().app
         )
-        scopeOf(ctx).addFile(result.file.path)
+        scopeOf(ctx).grantCreatedFile(result.file)
         const { file, ...details } = result
         return {
           ...answer({ path: file.path, source: key, ...details }),

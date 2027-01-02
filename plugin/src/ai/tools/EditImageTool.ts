@@ -1,6 +1,6 @@
 import type { AgentTool } from '../client'
 import { appOf, scopeOf } from '../toolContext'
-import { readImageAsDataUrl, includeSavedImage, saveImageToVault } from './imageUtils'
+import { readImageAsDataUrl, saveImageToVault } from './imageUtils'
 import { callImageApi, imageModelParameter } from './imageApi'
 
 export function createEditImageTool(): AgentTool {
@@ -60,8 +60,7 @@ export function createEditImageTool(): AgentTool {
         }
       }
 
-      const savedPath = await saveImageToVault(result.dataUrl, undefined, signal, appOf(ctx))
-      includeSavedImage(scope, savedPath)
+      const savedPath = await saveImageToVault(result.dataUrl, undefined, signal, appOf(ctx), scope)
       const text = result.text
         ? `${result.text}\n\nEdited image saved: ${savedPath}`
         : `Edited image saved: ${savedPath}`

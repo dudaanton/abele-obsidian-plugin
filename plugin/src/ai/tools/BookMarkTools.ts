@@ -280,7 +280,15 @@ export function createBookHighlightTool(): AgentTool {
           ? { forms: formsFrom(params.forms) ?? known?.forms }
           : {}),
       }
-      const note = await saveHighlight(appOf(ctx), file, where, h, await chatOf(h))
+      const note = await saveHighlight(
+        appOf(ctx),
+        file,
+        where,
+        h,
+        await chatOf(h),
+        undefined,
+        (created) => ctx?.scope.grantCreatedFile(created)
+      )
       const out = [
         `${known ? 'Changed the highlight' : 'Highlighted'} in ${h.color}: ${link(file, { cfi }, h.label)}`,
         quoted(short(h.text, 300)),
@@ -327,7 +335,15 @@ export function createBookHighlightEditTool(): AgentTool {
       }
       if (!h.plain) delete h.plain
       if (!h.forms?.length) delete h.forms
-      const saved = await saveHighlight(appOf(ctx), file, where, h, await chatOf(h))
+      const saved = await saveHighlight(
+        appOf(ctx),
+        file,
+        where,
+        h,
+        await chatOf(h),
+        undefined,
+        (created) => ctx?.scope.grantCreatedFile(created)
+      )
       return {
         ...answer(
           [

@@ -63,7 +63,7 @@ export const zipProbe = (screenshots: string) => `(async () => {
     const nativeCreate=app.vault.createBinary
     app.vault.createBinary=(path,...params)=>{if(path===output)report.grantBeforeNative=session.scopeResolver.isInScope(output);return nativeCreate.call(app.vault,path,...params)}
     try {await session.approveToolCall()} finally {app.vault.createBinary=nativeCreate}
-    report.successScopeOnly=JSON.stringify(session.scopeResolver.entries.value)===JSON.stringify([...JSON.parse(scopeBeforeSave),{type:'file',path:output}])
+    report.successScopeOnly=JSON.stringify(session.scopeResolver.entries.value)===scopeBeforeSave && session.scopeResolver.isInScope(output)
     clearInterval(timer); timer=null
     report.saved=!!app.vault.getAbstractFileByPath(output) && session.messages.value.some(m=>m.toolName==='zip' && m.toolResult?.includes('Saved ZIP'))
     const script=t.networkSecurity.buildScriptContext({params:{},signal:new AbortController().signal,logs:[]})
