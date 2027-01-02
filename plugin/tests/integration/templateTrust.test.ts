@@ -229,7 +229,7 @@ describe('template execution trust', () => {
     const template = await env.template('Body', { callbacks: 'command:sample:run' })
     // File tools use the same write recorder; writing a template must not approve it.
     await noteLocalScriptWrite(template.file.path, await template.getContent())
-    for (const ctx of [undefined, { scope: { addFile: vi.fn() }, interactive: false }]) {
+    for (const ctx of [undefined, { scope: { grantCreatedFile: vi.fn() }, interactive: false }]) {
       const result = await createApplyTemplateTool().execute(
         'sample-call',
         {
