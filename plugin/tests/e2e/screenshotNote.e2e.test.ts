@@ -82,6 +82,11 @@ async function verify(fallback: boolean, popout = false, late = false, deferred 
       expect(result.scrolled.visibleTextLines).toBeGreaterThan(0)
       expect(result.scrolled.missingTextLines).toBe(0)
       console.info('Scrolled header controls on screen and in capture', result.scrolled.header)
+      if (fallback) {
+        expect(result.scrolled.header.length).toBeGreaterThanOrEqual(3)
+        for (const control of result.scrolled.header) expect(control.match).toBeGreaterThan(0.55)
+        expect(result.top.ellipsisMatch).toBeGreaterThan(0.55)
+      }
     }
     expect(result.top.missingInk).toBeLessThan(12)
     expect(result.top.clampMismatch).toBeLessThan(0.12)
@@ -141,12 +146,12 @@ function browserScript() {
         options.fallback
           ? api.captureScreenshotClone
           : options.late || options.deferred
-            ? async (el: HTMLElement, rect: any) => {
+            ? (el: HTMLElement, rect: any, signal?: AbortSignal) => {
                 lateRect = rect
                 lateCoverBox = el
                   .querySelector('[data-property-key="cover"] img')
                   ?.getBoundingClientRect()
-                return api.captureScreenshotClone(el, rect)
+                return api.captureVisible(el, rect, signal)
               }
             : undefined
       )
@@ -256,6 +261,9 @@ function browserScript() {
           .replace(/ \(redrawn\)$/, '')
         const attachment = app.vault.getAbstractFileByPath(saved)
         if (attachment) attachments.add(attachment)
+        if (!options.fallback && result.content[0].text.endsWith(' (redrawn)')) {
+          throw new Error('Expected native pixels but screenshot used the redraw fallback')
+        }
         const png = result.injectMessages[0].content[1].image_url.url
         fs.writeFileSync(prefix + '.png', host.Buffer.from(png.split(',')[1], 'base64'))
         async function pixels(url: string) {
@@ -300,7 +308,8 @@ function browserScript() {
         let galleryOffset = 0
         let visibleTextLines = 0
         let missingTextLines = 0
-        let header: { reference: number; capture: number }[] = []
+        let header: { reference: number; match: number }[] = []
+        let ellipsisMatch = 0
         let missingInk = 0
         let edgeMismatch = 0
         let clampMismatch = 0
@@ -312,6 +321,17 @@ function browserScript() {
           const expected = await pixels(reference)
           const differs = (i: number) =>
             [0, 1, 2].some((c) => Math.abs(actual[i + c] - expected[i + c]) > 75)
+          const ink = (data: Uint8ClampedArray, i: number) =>
+            data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) < 160
+          const matchingInk = (box: Parameters<typeof scan>[0]) => {
+            const reference = scan(box, (i) => ink(expected, i)).count
+            return {
+              reference,
+              match: reference
+                ? scan(box, (i) => ink(expected, i) && ink(actual, i)).count / reference
+                : 0,
+            }
+          }
           if (name === 'scrolled') {
             const colorBounds = (data: Uint8ClampedArray) => {
               const box = [rect.width, rect.height, -1, -1]
@@ -330,8 +350,6 @@ function browserScript() {
             galleryOffset = Math.max(
               ...colorBounds(actual).map((edge, i) => Math.abs(edge - expectedBox[i]))
             )
-            const ink = (data: Uint8ClampedArray, i: number) =>
-              data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) < 160
             for (const paragraph of root.querySelectorAll('p')) {
               if (!paragraph.textContent?.startsWith('Sample inventory entry ')) continue
               const range = doc.createRange()
@@ -342,18 +360,42 @@ function browserScript() {
               visibleTextLines++
               if (scan(box, (i) => ink(actual, i)).count < referenceInk / 2) missingTextLines++
             }
-            header = Array.from(root.querySelectorAll('.view-header .clickable-icon')).map(
-              (control) => {
-                const box = control.getBoundingClientRect()
-                return {
-                  reference: scan(box, (i) => ink(expected, i)).count,
-                  capture: scan(box, (i) => ink(actual, i)).count,
-                }
-              }
-            )
+            // On the phone, use the actual glyph boxes in the upper corners. The floating
+            // controls need not be descendants of a desktop .view-header .clickable-icon.
+            header = Array.from(root.querySelectorAll('svg'))
+              .map((svg) => svg.getBoundingClientRect())
+              .filter(
+                (box) =>
+                  box.width >= 12 &&
+                  box.height >= 12 &&
+                  box.top >= rect.y &&
+                  box.bottom < rect.y + 110 &&
+                  (box.right < rect.x + 70 || box.left > rect.x + rect.width - 100)
+              )
+              .map(matchingInk)
+              .filter((control) => control.reference > 10)
           } else {
             const clamp = scan(description.getBoundingClientRect(), differs)
             clampMismatch = clamp.total ? clamp.count / clamp.total : 1
+            const line = description.getBoundingClientRect()
+            let lastInk = Math.min(line.right, rect.x + rect.width)
+            while (
+              lastInk > line.left &&
+              !matchingInk({
+                left: lastInk - 1,
+                right: lastInk,
+                top: line.top,
+                bottom: line.bottom,
+              }).reference
+            )
+              lastInk--
+            if (lastInk > line.left)
+              ellipsisMatch = matchingInk({
+                left: lastInk - 9,
+                right: lastInk,
+                top: line.top,
+                bottom: line.bottom,
+              }).match
             const property = root.querySelector(
               '[data-property-key="description"] .metadata-property-value'
             )
@@ -383,6 +425,7 @@ function browserScript() {
           visibleTextLines,
           missingTextLines,
           header,
+          ellipsisMatch,
           color: colored.count,
           overlayColor: overlay
             ? scan(overlay.getBoundingClientRect(), (i) =>
@@ -491,13 +534,13 @@ describe.skipIf(onPhone() || !isObsidianRunning() || !hasTestApi())(
     it('uses native pixels at the top and after scrolling', () => verify(false), 180_000)
 
     it(
-      'waits for a cover mounted after showing a hidden note',
+      'waits for a cover mounted after showing a hidden note before native capture',
       () => verify(false, false, true),
       180_000
     )
 
     it(
-      'loads the existing deferred note without opening a duplicate',
+      'loads the existing deferred note before native capture without opening a duplicate',
       () => verify(false, false, false, true),
       180_000
     )
