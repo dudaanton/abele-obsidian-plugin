@@ -474,8 +474,9 @@ else await write(params.log, text + line)
 What the script writes does not set off the same automation again, and an automation set off
 by another one's write stops after three in a row. A script that writes to the note it was
 run for is therefore safe; one that writes to every note of the type it waits for is still
-only run once per note per the automation's interval. Runs queue, with up to four running
-at a time. In one minute, the 31st run of a rule on the same note or the 5,001st run of
+only run once per note per the automation's interval, measured from the start of the run.
+Four runs can hold queue slots. After ten seconds a run frees its slot but continues working.
+The same rule still waits for it to finish before running again on that note. In one minute, the 31st run of a rule on the same note or the 5,001st run of
 that rule across all notes pauses that rule until the automations are edited or Obsidian
 restarts. The notice identifies the rule and the note that hit the limit.
 \`event\` is not a reserved name: a script with its own

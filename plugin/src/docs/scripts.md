@@ -522,8 +522,9 @@ run there plus one notice, never an error thrown at the person.
 
 What keeps them from running away: a script's own writes never set off the automation that
 ran it; one automation's write setting off another stops after three in a row; changes to one
-note within the interval are gathered into one run at its end. Runs queue and up to four
-run at once. In one minute, the 31st run of a rule on the same note or the 5,001st run of
+note within the interval are gathered into one run. The interval starts when the run starts.
+Four runs can hold queue slots. A run still working after ten seconds frees its slot for
+another note or rule, while the same rule still waits to run again on that note. In one minute, the 31st run of a rule on the same note or the 5,001st run of
 that rule across all notes pauses that rule. The notice names the rule and the note that
 hit the limit. Editing the automations or restarting Obsidian lifts the pause. They do
 not run while the settings file could not be read.

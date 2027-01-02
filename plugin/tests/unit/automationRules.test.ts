@@ -149,17 +149,48 @@ describe('the engine', () => {
   })
 
   describe('throttled per note', () => {
+    it('folds waiting changes and starts the throttle when execution begins', async () => {
+      const release: (() => void)[] = []
+      const runner = new AutomationEngine({
+        rules: () => [rule({ event: 'note.changed', throttleSeconds: 20 })],
+        canRun: () => true,
+        run: (r, event, chain) => {
+          runs.push({ rule: r.id, event, chain })
+          return new Promise<void>((resolve) => release.push(resolve))
+        },
+        notify: () => {},
+      })
+      try {
+        for (let i = 0; i < 4; i++) runner.handle(change({ path: `Notes/block-${i}.md` }))
+        runner.handle(change({ changed: ['first'] }))
+        await vi.advanceTimersByTimeAsync(9000)
+        runner.handle(change({ changed: ['second'] }))
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(runs).toHaveLength(5)
+        expect(runs[4].event.changed).toEqual(['first', 'second'])
+        runner.handle(change({ changed: ['third'] }))
+        await vi.advanceTimersByTimeAsync(19_999)
+        expect(runs).toHaveLength(5)
+        release[4]()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(runs).toHaveLength(6)
+      } finally {
+        runner.dispose()
+        for (const resolve of release) resolve()
+      }
+    })
+
     beforeEach(() => {
       rules = [rule({ event: 'note.changed', throttleSeconds: 10 })]
     })
 
-    it('runs the first at once and folds the rest into one run at the end', () => {
+    it('runs the first at once and folds the rest into one run at the end', async () => {
       engine.handle(change({ changed: ['a'], before: { v: 1 }, after: { v: 2 } }))
       engine.handle(change({ changed: ['b'], before: { v: 2 }, after: { v: 3 } }))
       engine.handle(change({ changed: ['c'], before: { v: 3 }, after: { v: 4 } }))
       expect(runs).toHaveLength(1)
 
-      vi.advanceTimersByTime(10_000)
+      await vi.advanceTimersByTimeAsync(10_000)
 
       expect(runs).toHaveLength(2)
       expect(runs[1].event.before).toEqual({ v: 2 })
@@ -215,6 +246,18 @@ describe('the engine', () => {
       expect(runs).toHaveLength(5)
     })
 
+    it('discards only the queued work of edited or disabled rules', async () => {
+      rules = [rule(), rule({ id: 'keep' }), rule({ id: 'disable' })]
+      engine.refreshRules()
+      engine.handle(change({ path: 'Sample/a.md' }))
+      engine.handle(change({ path: 'Sample/b.md' }))
+      expect(runs).toHaveLength(4)
+      rules = [rule({ name: 'Edited' }), rules[1], rule({ id: 'disable', enabled: false })]
+      engine.refreshRules()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runs.slice(4).map((run) => run.rule)).toEqual(['keep'])
+    })
+
     it('several rules kept busy by one note being typed into are not taken for one', async () => {
       rules = ['r1', 'r2', 'r3'].map((id) =>
         rule({ id, name: id, event: 'note.changed', throttleSeconds: 5 })
@@ -230,7 +273,10 @@ describe('the engine', () => {
 
     it('one rule running away pauses only itself and names the note', async () => {
       rules = [rule({ event: 'note.changed' }), rule({ id: 'r2', name: 'Other' })]
-      for (let i = 0; i < 31; i++) engine.handle(change({ kinds: ['note.changed'] }))
+      for (let i = 0; i < 31; i++) {
+        engine.handle(change({ kinds: ['note.changed'] }))
+        await vi.advanceTimersByTimeAsync(0)
+      }
       engine.handle(change())
 
       await vi.advanceTimersByTimeAsync(0)

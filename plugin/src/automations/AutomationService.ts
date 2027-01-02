@@ -78,7 +78,7 @@ export class AutomationService {
     const key = JSON.stringify(config.automations)
     if (key !== this.rulesKey) {
       this.rulesKey = key
-      this.engine.reset()
+      this.engine.refreshRules()
     }
 
     const wanted = this.canRun() && config.automations.some((r) => r.enabled && r.scriptName)
@@ -86,6 +86,7 @@ export class AutomationService {
       this.uninstall = this.writes.install(this.app)
       this.bus.start()
     } else if (!wanted && this.bus.isRunning) {
+      this.engine.reset()
       this.bus.stop()
       this.uninstall?.()
       this.uninstall = null

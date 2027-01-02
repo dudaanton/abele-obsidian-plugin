@@ -21,6 +21,7 @@ export const MAX_CHAIN = 3
 const MAX_PER_NOTE = 30
 const MAX_PER_RULE = 5000
 const CONCURRENCY = 4
+const SLOT_LEASE_MS = 10_000
 
 export interface EngineDeps {
   rules(): AutomationRule[]
@@ -71,11 +72,6 @@ export function ruleMatches(rule: AutomationRule, change: NoteChange): boolean {
   return true
 }
 
-interface Slot {
-  pending: NoteChange | null
-  timer: number
-}
-
 interface RuleRuns {
   entries: { at: number; path: string }[]
   byPath: Map<string, number>
@@ -93,10 +89,17 @@ function fold(first: NoteChange, next: NoteChange): NoteChange {
 }
 
 export class AutomationEngine {
-  private slots = new Map<string, Slot>()
+  private cooldown = new Map<string, number>()
+  private running = new Set<string>()
+  private ruleVersions = new Map<string, string>()
   private recent = new Map<string, RuleRuns>()
   private paused = new Set<string>()
-  private queue: { rule: AutomationRule; change: NoteChange }[] = []
+  private queue = new Map<string, { rule: AutomationRule; change: NoteChange }>()
+  private leases = new Set<number>()
+
+  get pendingRuns(): number {
+    return this.queue.size
+  }
   private active = 0
 
   constructor(private readonly deps: EngineDeps) {}
@@ -110,64 +113,89 @@ export class AutomationEngine {
     for (const rule of this.deps.rules()) {
       if (this.paused.has(rule.id) || change.chain.includes(rule.id)) continue
       if (!ruleMatches(rule, change)) continue
-      this.throttle(rule, change)
+      const key = this.key(rule, change)
+      const queued = this.queue.get(key)
+      this.queue.set(key, { rule, change: queued ? fold(queued.change, change) : change })
     }
+    this.drain()
   }
 
-  /** Lifts a pause and forgets the per-note waits: the rules were just changed. */
+  refreshRules(): void {
+    const next = new Map(
+      this.deps
+        .rules()
+        .filter((rule) => rule.enabled && rule.scriptName)
+        .map((rule) => [rule.id, JSON.stringify(rule)])
+    )
+    const changed = (id: string) => !next.has(id) || this.ruleVersions.get(id) !== next.get(id)
+    for (const [key, { rule }] of this.queue) if (changed(rule.id)) this.queue.delete(key)
+    for (const id of this.ruleVersions.keys()) {
+      if (!changed(id)) continue
+      this.recent.delete(id)
+      this.paused.delete(id)
+      for (const [key, timer] of this.cooldown) {
+        if (!key.startsWith(id + '\u0000')) continue
+        window.clearTimeout(timer)
+        this.cooldown.delete(key)
+      }
+    }
+    this.ruleVersions = next
+    this.drain()
+  }
+
   reset(): void {
-    this.queue = []
+    this.queue.clear()
     this.paused.clear()
     this.recent.clear()
-    for (const slot of this.slots.values()) if (slot.timer) window.clearTimeout(slot.timer)
-    this.slots.clear()
+    for (const timer of this.cooldown.values()) window.clearTimeout(timer)
+    this.cooldown.clear()
   }
 
   dispose(): void {
     this.reset()
+    for (const timer of this.leases) window.clearTimeout(timer)
   }
 
-  private throttle(rule: AutomationRule, change: NoteChange): void {
-    const ms = rule.throttleSeconds * 1000
-    if (ms > 0) {
-      const key = `${rule.id}\u0000${change.path}`
-      const existing = this.slots.get(key)
-      if (existing) {
-        existing.pending = existing.pending ? fold(existing.pending, change) : change
-        return
-      }
-      const slot: Slot = {
-        pending: null,
-        timer: window.setTimeout(() => {
-          this.slots.delete(key)
-          const current = this.deps.rules().find((candidate) => candidate.id === rule.id)
-          if (
-            slot.pending &&
-            current &&
-            !this.paused.has(rule.id) &&
-            this.deps.canRun() &&
-            ruleMatches(current, slot.pending)
-          ) {
-            this.throttle(current, slot.pending)
-          }
-        }, ms),
-      }
-      this.slots.set(key, slot)
-    }
-    this.queue.push({ rule, change })
-    this.drain()
+  private key(rule: AutomationRule, change: NoteChange): string {
+    return rule.id + '\u0000' + change.path
   }
 
   private drain(): void {
-    while (this.active < CONCURRENCY && this.queue.length && this.deps.canRun()) {
-      const { rule, change } = this.queue.shift()
+    if (!this.deps.canRun()) return
+    for (const [key, { rule, change }] of this.queue) {
+      if (this.active >= CONCURRENCY) break
+      if (this.running.has(key) || this.cooldown.has(key)) continue
+      this.queue.delete(key)
       if (this.paused.has(rule.id) || !this.admit(rule, change.path)) continue
-      this.active++
-      void this.run(rule, change).finally(() => {
-        this.active--
-        this.drain()
-      })
+      this.start(key, rule, change)
     }
+  }
+
+  private start(key: string, rule: AutomationRule, change: NoteChange): void {
+    if (rule.throttleSeconds > 0) {
+      this.cooldown.set(
+        key,
+        window.setTimeout(() => {
+          this.cooldown.delete(key)
+          this.drain()
+        }, rule.throttleSeconds * 1000)
+      )
+    }
+    this.running.add(key)
+    this.active++
+    const release = () => {
+      if (!this.leases.delete(timer)) return
+      window.clearTimeout(timer)
+      this.active--
+      this.drain()
+    }
+    const timer = window.setTimeout(release, SLOT_LEASE_MS)
+    this.leases.add(timer)
+    void this.run(rule, change).finally(() => {
+      this.running.delete(key)
+      release()
+      this.drain()
+    })
   }
 
   private admit(rule: AutomationRule, path: string): boolean {

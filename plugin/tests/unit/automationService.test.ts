@@ -109,30 +109,40 @@ describe('switched on', () => {
     expect(runs()).toHaveLength(1)
   })
 
-  it('does not claim a person’s edit while the script is still reading the note', async () => {
-    const reading = deferred<void>()
-    const release = deferred<void>()
-    const read = app.vault.read.bind(app.vault)
-    const delay = vi.spyOn(app.vault, 'read').mockImplementationOnce(async (note) => {
-      reading.resolve()
-      await release.promise
-      return read(note)
-    })
-    try {
-      const modify = vault().modify as (f: TFile, s: string) => Promise<void>
-      await modify.call(app.vault, file(TASK), 'first edit')
-      reindex(TASK, { type: 'task', labels: ['sample-first'] })
-      await reading.promise
-      await modify.call(app.vault, file(TASK), 'second edit')
-      reindex(TASK, { type: 'task', labels: ['sample-second'] })
-      await settle()
-      expect(runs()).toHaveLength(2)
-    } finally {
-      release.resolve()
-      await settle()
-      delay.mockRestore()
+  it.each([false, true])(
+    'keeps a personal edit queued unless scripts are switched off (%s)',
+    async (disable) => {
+      const reading = deferred<void>()
+      const release = deferred<void>()
+      const read = app.vault.read.bind(app.vault)
+      const delay = vi.spyOn(app.vault, 'read').mockImplementationOnce(async (note) => {
+        reading.resolve()
+        await release.promise
+        return read(note)
+      })
+      try {
+        const modify = vault().modify as (f: TFile, s: string) => Promise<void>
+        await modify.call(app.vault, file(TASK), 'first edit')
+        reindex(TASK, { type: 'task', labels: ['sample-first'] })
+        await reading.promise
+        await modify.call(app.vault, file(TASK), 'second edit')
+        reindex(TASK, { type: 'task', labels: ['sample-second'] })
+        await settle()
+        expect(runs()).toHaveLength(1)
+        if (disable) {
+          config.ai.scriptsEnabled = false
+          automations.refresh()
+          config.ai.scriptsEnabled = true
+          automations.refresh()
+        }
+      } finally {
+        release.resolve()
+        await settle()
+        delay.mockRestore()
+      }
+      expect(runs()).toHaveLength(disable ? 1 : 2)
     }
-  })
+  )
 
   it('does not run for a change that arrived from elsewhere', async () => {
     // No write through the vault here: the file changed underneath, as sync does it.
