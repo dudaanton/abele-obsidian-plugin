@@ -48,6 +48,7 @@ import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import type { NewNote } from '@/templates/GenericTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { Notice, type TFile } from 'obsidian'
+import { shallowReactive } from 'vue'
 import { t } from '@/i18n'
 import { agentText } from '@/i18n/streamBText'
 import { errorWords } from '@/i18n/saidWords'
@@ -126,7 +127,30 @@ export class Task {
   }
   public content: string
 
-  public oldProps: Record<string, any> = {}
+  // Keep the tracked target for the lifetime of the task. Frontmatter values are
+  // snapshots, so their arrays and nested objects do not need Vue proxies.
+  private readonly properties = shallowReactive<Record<string, any>>({})
+
+  get oldProps(): Record<string, any> {
+    return this.properties
+  }
+
+  set oldProps(next: Record<string, any>) {
+    for (const key of Object.keys(this.properties)) {
+      if (!Object.hasOwn(next, key)) delete this.properties[key]
+    }
+    for (const [key, value] of Object.entries(next)) {
+      const previous = this.properties[key]
+      if (
+        Array.isArray(previous) &&
+        Array.isArray(value) &&
+        previous.length === value.length &&
+        previous.every((entry, index) => Object.is(entry, value[index]))
+      )
+        continue
+      this.properties[key] = value
+    }
+  }
 
   public loaded = false
   public taskNotFound = false
