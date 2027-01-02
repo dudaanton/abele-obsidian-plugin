@@ -357,9 +357,17 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
             )
               throw new Error('Compaction must not call tools')
             if (event.type === 'text_delta') summary += event.delta
-            if (event.type === 'done') complete = event.message.stopReason === 'stop'
+            if (event.type === 'done') {
+              complete = event.message.stopReason === 'stop'
+              if (!summary) {
+                summary = event.message.content
+                  .filter((part) => part.type === 'text')
+                  .map((part) => part.text)
+                  .join('')
+              }
+            }
           }
-          if (keep && !complete && !signal.aborted) throw new Error('Incomplete compaction summary')
+          if (!complete && !signal.aborted) throw new Error('Incomplete compaction summary')
           break
         } catch (error) {
           const failure = error instanceof Error ? error.message : String(error)

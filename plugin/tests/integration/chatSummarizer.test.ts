@@ -19,6 +19,7 @@ let nextResponse = ''
 let nextError: Error | null = null
 let nextStreamError: string | null = null
 let nextToolCall = false
+let truncated = false
 /** Every (systemPrompt, messages) pair the stub was called with. */
 const calls: Array<{
   model: ModelConfig
@@ -41,7 +42,14 @@ vi.mock('@/ai/client/OpenAIClient', () => {
         yield { type: 'tool_call_start' as const, toolCallId: 'sample-call', toolName: 'read' }
       yield { type: 'text_delta' as const, delta: nextResponse }
       if (nextStreamError) yield { type: 'error' as const, error: nextStreamError }
-      yield { type: 'done' as const, message: modelAssistant(0) }
+      yield {
+        type: 'done' as const,
+        message: {
+          ...modelAssistant(0),
+          content: [{ type: 'text', text: nextResponse }],
+          stopReason: truncated ? 'length' : 'stop',
+        },
+      }
     }
   }
   return { OpenAIClient }
@@ -128,6 +136,7 @@ beforeEach(() => {
   nextError = null
   nextStreamError = null
   nextToolCall = false
+  truncated = false
   calls.length = 0
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, agents: [], defaultAgentId: '' }
 })
@@ -365,6 +374,25 @@ Fix the empty-input branch and rerun only the local parser unit test. Do not run
       if (kind === 'manual') await summarizer.compact()
       else await summarizer.autoCompactIfNeeded()
       expect(host.error.value).toBe('Compact failed: Sample connection failure')
+      expect(applied).toEqual([])
+      expect(saveCount()).toBe(0)
+    }
+  )
+
+  it.each(['manual', 'automatic', 'requested'] as const)(
+    'rejects partial text when %s compaction reaches its output limit',
+    async (kind) => {
+      nextResponse = 'Partial summary'
+      truncated = true
+      const { host, applied, saveCount } = buildHost({ messages: ref([assistantMessage(999)]) })
+      const summarizer = new ChatSummarizer(host)
+      if (kind === 'manual') await summarizer.compact()
+      else if (kind === 'automatic') await summarizer.autoCompactIfNeeded()
+      else
+        expect(await summarizer.compactRequested('Preserve the sample result')).toEqual({
+          status: 'failure',
+        })
+      expect(calls).toHaveLength(1)
       expect(applied).toEqual([])
       expect(saveCount()).toBe(0)
     }
