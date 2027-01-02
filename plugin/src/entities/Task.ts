@@ -304,7 +304,7 @@ export class Task {
 
   /** The task's groups, one written without a list too. A task named there is its parent. */
   get groups(): string[] {
-    return groupEntries(this.oldProps?.groups)
+    return groupEntries(this.properties.groups)
   }
 
   /** Path to the task file with extension */

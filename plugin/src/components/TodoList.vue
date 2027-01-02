@@ -61,8 +61,7 @@
 import { t } from '@/i18n'
 import { Task } from '@/entities/Task'
 import TaskBranch from './TaskBranch.vue'
-import { treeOf } from '@/commands/subtasks'
-import { GlobalStore } from '@/stores/GlobalStore'
+import { treeOf, vaultTasks } from '@/commands/subtasks'
 import ObsidianIcon from './obsidian/Icon.vue'
 import ListSectionHeader from './obsidian/ListSectionHeader.vue'
 import { ref, watch } from 'vue'
@@ -107,7 +106,7 @@ const shown = computed(() => sortByPriority(search.results.value))
 
 // Subtasks stand under their parents; who is whose is read from every task the vault has.
 const branches = computed(() => {
-  const all = [...(GlobalStore.getInstance().tasksList.value?.tasks.values() ?? [])]
+  const all = vaultTasks.value
   return treeOf(shown.value, all.length ? all : props.tasks)
 })
 const roots = computed(() => branches.value.tree.roots.map((n) => n.task))

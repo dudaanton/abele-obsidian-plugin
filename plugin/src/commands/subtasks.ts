@@ -8,6 +8,7 @@ import { pathToWikilink } from '@/helpers/pathsHelpers'
 import { buildTaskTree, namesNote, type TaskTree, type TreeNode } from '@/helpers/taskTree'
 import { NodeSuggestModal } from '@/components/nodeWork/NodeSuggestModal'
 import { createTask } from './createTask'
+import { computed, type ComputedRef } from 'vue'
 
 export interface TaskNode extends TreeNode {
   task: Task
@@ -16,7 +17,9 @@ export interface TaskNode extends TreeNode {
 export const nodeOf = (task: Task): TaskNode => ({
   path: task.taskPath,
   groups: task.groups,
-  done: !!task.completedAt,
+  get done() {
+    return !!task.completedAt
+  },
   task,
 })
 
@@ -24,14 +27,71 @@ export const nodeOf = (task: Task): TaskNode => ({
  * The tree over every task the vault knows, and the node of a task in it. Tasks are matched by
  * their note, not by object: a list may hold a reactive copy of the task the store has.
  */
-export function treeOf(shown: Task[], all: Task[]) {
+function buildIndex(all: Iterable<Task>) {
   const nodes = new Map<string, TaskNode>()
-  for (const t of [...all, ...shown]) if (!nodes.has(t.taskPath)) nodes.set(t.taskPath, nodeOf(t))
-  const tree = buildTaskTree(
-    shown.map((t) => nodes.get(t.taskPath)),
-    [...nodes.values()]
-  )
-  return { tree, node: (t: Task) => nodes.get(t.taskPath) }
+  const mentioned = new Map<string, TaskNode[]>()
+  for (const task of all) {
+    const path = task.taskPath
+    if (nodes.has(path)) continue
+    const node = nodeOf(task)
+    nodes.set(path, node)
+    for (const key of new Set(node.groups.map(groupKey))) {
+      const members = mentioned.get(key)
+      if (members) members.push(node)
+      else mentioned.set(key, [node])
+    }
+  }
+  return { nodes, mentioned, tree: buildTaskTree([], [...nodes.values()]) }
+}
+
+// Match the task tree's group spelling, including aliases and case-insensitive paths.
+const groupKey = (link: string) =>
+  link
+    .trim()
+    .replace(/^\[\[|\]\]$/g, '')
+    .split('|')[0]
+    .replace(/\.md$/i, '')
+    .trim()
+    .toLowerCase()
+
+const indexes = new WeakMap<Iterable<Task>, ComputedRef<ReturnType<typeof buildIndex>>>()
+
+export const vaultTasks = computed(() => [
+  ...(GlobalStore.getInstance().tasksList.value?.tasks.values() ?? []),
+])
+
+function indexFor(tasks: Iterable<Task>) {
+  let index = indexes.get(tasks)
+  if (!index) {
+    index = computed(() => buildIndex(tasks))
+    indexes.set(tasks, index)
+  }
+  return index.value
+}
+
+export function treeOf(shown: Task[], all: Iterable<Task>) {
+  let index = indexFor(all)
+  const visible = shown.map((task) => index.nodes.get(task.taskPath))
+  if (visible.some((node) => !node)) {
+    index = buildIndex([...all, ...shown])
+    for (const [i, task] of shown.entries()) visible[i] = index.nodes.get(task.taskPath)
+  }
+  const shownNodes = new Set(visible)
+  const children = new Map<TaskNode, TaskNode[]>()
+  const roots: TaskNode[] = []
+  for (const task of visible) {
+    const parents = index.tree.parents.get(task)?.filter((parent) => shownNodes.has(parent)) ?? []
+    if (!parents.length) roots.push(task)
+    for (const parent of parents) {
+      const siblings = children.get(parent)
+      if (siblings) siblings.push(task)
+      else children.set(parent, [task])
+    }
+  }
+  return {
+    tree: { ...index.tree, roots, children },
+    node: (task: Task) => index.nodes.get(task.taskPath),
+  }
 }
 
 const nameOf = (task: Task) => task.title || task.taskName
@@ -60,9 +120,16 @@ export async function addSubtask(parentPath: string) {
 }
 
 /** Done of all the subtasks of the task note at this path, or null when it has none. */
-export function subtasksOfPath(path: string, all: Task[]) {
-  const subs = all.filter((t) => t.taskPath !== path && t.groups.some((g) => namesNote(g, path)))
-  return subs.length ? { done: subs.filter((t) => t.completedAt).length, total: subs.length } : null
+export function subtasksOfPath(path: string, all: Iterable<Task>) {
+  // The header counts direct mentions, including ambiguous names and cyclic links.
+  const { mentioned } = indexFor(all)
+  const key = groupKey(path)
+  const basename = key.split('/').pop()
+  const subs = new Set([...(mentioned.get(key) ?? []), ...(mentioned.get(basename) ?? [])])
+  const children = [...subs].filter((node) => node.path !== path)
+  return children.length
+    ? { done: children.filter((node) => node.done).length, total: children.length }
+    : null
 }
 
 /** Everything under a task, so it is never offered as its own parent. */

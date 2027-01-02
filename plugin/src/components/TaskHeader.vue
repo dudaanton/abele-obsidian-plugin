@@ -125,8 +125,7 @@
 import { areaDate, relativeDay } from '@/helpers/areaDateFormat'
 import { t } from '@/i18n'
 import { ref, computed, onMounted } from 'vue'
-import { GlobalStore } from '@/stores/GlobalStore'
-import { addSubtask, subtasksOfPath } from '@/commands/subtasks'
+import { addSubtask, subtasksOfPath, vaultTasks } from '@/commands/subtasks'
 import type dayjs from 'dayjs'
 import { TaskHeader } from '@/entities/TaskHeader'
 import { DISPLAY_DATE_FORMAT } from '@/constants/dates'
@@ -144,11 +143,7 @@ const props = defineProps<{ task: TaskHeader }>()
 const openOccurrence = (path: string) => {
   void openFile(path)
 }
-const subtasks = computed(() =>
-  subtasksOfPath(props.task.filePath, [
-    ...(GlobalStore.getInstance().tasksList.value?.tasks.values() ?? []),
-  ])
-)
+const subtasks = computed(() => subtasksOfPath(props.task.filePath, vaultTasks.value))
 
 // --- Timer ---
 const taskFilePath = computed(() => props.task.filePath)
