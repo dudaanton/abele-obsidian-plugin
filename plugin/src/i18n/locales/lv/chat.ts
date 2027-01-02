@@ -145,7 +145,7 @@ export const chat = {
   'chatTree.paneTitle': 'Atvērtās sarunas',
   'chatTree.paneEmpty': 'Nav atvērtu sarunu',
   'chatTree.paneLoadFailed': 'Neizdevās ielādēt sarunas',
-  'chatTree.activityQuestion': 'Gaida tavu atbildi',
+  'chatTree.activityQuestion': 'Gaida jūsu atbildi',
   'chatTree.activityOffline': 'Mezgls nav sasniedzams',
   'chatTree.activityInterrupted': 'Pārtraukts',
   'chatTree.activityEmpty': 'Vēl nav ziņojumu',

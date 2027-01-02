@@ -148,7 +148,7 @@ export const chat = {
   'chatTree.paneTitle': 'Offene Chats',
   'chatTree.paneEmpty': 'Keine offenen Chats',
   'chatTree.paneLoadFailed': 'Chats konnten nicht geladen werden',
-  'chatTree.activityQuestion': 'Wartet auf deine Antwort',
+  'chatTree.activityQuestion': 'Wartet auf Ihre Antwort',
   'chatTree.activityOffline': 'Knoten offline',
   'chatTree.activityInterrupted': 'Unterbrochen',
   'chatTree.activityEmpty': 'Noch keine Nachrichten',

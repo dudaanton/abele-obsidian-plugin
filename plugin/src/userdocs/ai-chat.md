@@ -473,6 +473,18 @@ answer does not count as a question, and an error the agent got past by itself i
 If all 20 tabs are taken, you choose which one to close; nothing closes by itself. On a phone, opening
 the list or a conversation does not bring up the keyboard. Filling the list asks no model anything.
 
+## A list of open chats
+
+On a computer, the command **Show open chats** (also in **More chat actions**) opens a pane with
+every open chat. It starts in the left sidebar and can be dragged elsewhere. Each row shows what
+the chat is doing now: thinking, writing, using a tool, waiting for your answer or approval,
+listening, or finished, and how long ago it last changed.
+
+A title in bold has a result you have not seen yet. Delegated subtasks are folded under their chat
+and unfold by themselves while one of them is working. Press a row to switch the chat view to that
+chat; an unsent message stays with the chat it was written in. The archive button adds closed
+chats to the list.
+
 ## Chat artifacts
 
 **Files from this chat** in a local chat's **More chat actions** opens one view of its **Notes**,
